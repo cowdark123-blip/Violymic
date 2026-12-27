@@ -1,0 +1,76 @@
+import type { GeneratorModuleContract } from '../contracts';
+import {
+  createMistakeQuestionFromPair,
+  createMistakeQuestionFromSorting,
+  generateAdventureSet,
+  generateMatchingSet,
+  generateMixedFinalSet,
+  generatePracticeSet,
+  generateSortingGrid,
+  generateTopicQuestion,
+  generateTreasureSet,
+  generateWorksheet,
+} from './gameGenerators';
+import {
+  createRng,
+  pick,
+  pickDistinct,
+  randInt,
+  shuffle,
+  uid,
+  type Rng,
+} from './rng';
+import {
+  sumCubes3D,
+  validateArithmeticText,
+  validateCubes3D,
+  validateMatchingSet,
+  validateQuestion,
+  validateSortingSet,
+} from './validators';
+import { capitalizeFirst, numberToVietnamese } from './vietnameseNumbers';
+
+export {
+  capitalizeFirst,
+  createMistakeQuestionFromPair,
+  createMistakeQuestionFromSorting,
+  createRng,
+  generateAdventureSet,
+  generateMatchingSet,
+  generateMixedFinalSet,
+  generatePracticeSet,
+  generateSortingGrid,
+  generateTopicQuestion,
+  generateTreasureSet,
+  generateWorksheet,
+  numberToVietnamese,
+  pick,
+  pickDistinct,
+  randInt,
+  shuffle,
+  sumCubes3D,
+  uid,
+  validateArithmeticText,
+  validateCubes3D,
+  validateMatchingSet,
+  validateQuestion,
+  validateSortingSet,
+  type Rng,
+};
+
+export const generatorModule: GeneratorModuleContract = {
+  numberToVietnamese,
+  generateTopicQuestion,
+  generatePracticeSet,
+  generateMatchingSet,
+  generateSortingGrid,
+  generateAdventureSet,
+  generateTreasureSet,
+  generateMixedFinalSet,
+  generateWorksheet,
+  createMistakeQuestionFromPair,
+  createMistakeQuestionFromSorting,
+  validateQuestion,
+  validateMatchingSet,
+  validateSortingSet,
+};

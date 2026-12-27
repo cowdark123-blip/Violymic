@@ -1,0 +1,94 @@
+/* Hallmark · shape: app screen · genre: playful · theme: custom (warm paper flat editorial kids UI) · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · weakest: V, playful kids math app keeps warm paper palette requested by user; avoided generic card grids and purple gradients */
+
+:root {
+  /* Typography */
+  --font-body: 'Be Vietnam Pro', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Quicksand', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  --font-num: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+
+  /* Base warm cream paper (#FFFDF7 equivalent in OKLCH) */
+  --color-paper: oklch(0.994 0.008 95);
+  --color-surface: oklch(0.972 0.015 92);
+  --color-surface-elevated: oklch(0.997 0.005 95);
+
+  /* Ink & borders (>= 4.5:1 text contrast on paper & surface) */
+  --color-ink: oklch(0.24 0.03 262);
+  --color-ink-muted: oklch(0.45 0.028 262);
+  --color-line: oklch(0.875 0.018 90);
+  --color-line-strong: oklch(0.75 0.025 90);
+  --color-on-accent: oklch(0.995 0.005 95);
+
+  /* Mint accent */
+  --color-mint: oklch(0.60 0.125 162);
+  --color-mint-soft: oklch(0.945 0.042 162);
+  --color-mint-strong: oklch(0.43 0.115 162);
+
+  /* Honey gold accent */
+  --color-honey: oklch(0.79 0.138 84);
+  --color-honey-soft: oklch(0.958 0.056 88);
+  --color-honey-strong: oklch(0.46 0.115 72);
+
+  /* Peach coral accent */
+  --color-peach: oklch(0.69 0.145 38);
+  --color-peach-soft: oklch(0.948 0.045 38);
+  --color-peach-strong: oklch(0.46 0.145 34);
+
+  /* Sky pastel accent */
+  --color-sky: oklch(0.65 0.12 242);
+  --color-sky-soft: oklch(0.948 0.036 242);
+  --color-sky-strong: oklch(0.44 0.125 245);
+
+  /* Berry pastel accent (for patterns & visual variety) */
+  --color-berry: oklch(0.61 0.14 345);
+  --color-berry-soft: oklch(0.948 0.04 345);
+  --color-berry-strong: oklch(0.43 0.14 345);
+
+  /* Semantic feedback */
+  --color-success: oklch(0.56 0.14 152);
+  --color-success-soft: oklch(0.942 0.05 152);
+  --color-success-strong: oklch(0.40 0.12 152);
+
+  --color-warning: oklch(0.74 0.15 75);
+  --color-warning-soft: oklch(0.955 0.06 82);
+  --color-warning-strong: oklch(0.46 0.12 68);
+
+  --color-danger: oklch(0.57 0.18 25);
+  --color-danger-soft: oklch(0.952 0.045 25);
+  --color-danger-strong: oklch(0.43 0.165 25);
+
+  /* Focus ring (>= 3:1 contrast against all light surfaces) */
+  --color-focus: oklch(0.47 0.165 250);
+
+  /* Tactile flat editorial shadows (solid offset, no muddy dark blur) */
+  --shadow-card: 0 3px 0 oklch(0.84 0.02 90);
+  --shadow-btn: 0 4px 0 oklch(0.78 0.025 90);
+  --shadow-floating: 0 10px 24px oklch(0.24 0.03 262 / 0.12);
+
+  /* Radii */
+  --radius-sm: 0.75rem;
+  --radius-md: 1.125rem;
+  --radius-lg: 1.5rem;
+  --radius-full: 9999px;
+}
+
+[data-paper='warm_cream'] {
+  --color-paper: oklch(0.994 0.008 95);
+  --color-surface: oklch(0.972 0.015 92);
+  --color-line: oklch(0.875 0.018 90);
+  --shadow-card: 0 3px 0 oklch(0.84 0.02 90);
+}
+
+[data-paper='mint_breeze'] {
+  --color-paper: oklch(0.980 0.018 162);
+  --color-surface: oklch(0.950 0.026 162);
+  --color-line: oklch(0.855 0.032 162);
+  --shadow-card: 0 3px 0 oklch(0.82 0.035 162);
+}
+
+[data-paper='sky_cloud'] {
+  --color-paper: oklch(0.980 0.016 242);
+  --color-surface: oklch(0.950 0.024 242);
+  --color-line: oklch(0.855 0.030 242);
+  --shadow-card: 0 3px 0 oklch(0.82 0.032 242);
+}

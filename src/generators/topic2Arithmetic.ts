@@ -1,0 +1,513 @@
+import type { GeneratorOptions } from '../contracts';
+import type { NumberLineVisualPayload, Question } from '../types';
+import {
+  buildNumericOptions,
+  buildStringOptions,
+  canUseCarryOver10,
+  isNoBorrowSub,
+  isNoCarryAdd,
+  kw,
+  maxRangeFor,
+  pickBorrowSubPair,
+  pickCarryAddPair,
+  pickNoBorrowSubPair,
+  pickNoCarryAddPair,
+} from './helpers';
+import { createRng, pick, randInt, uid, type Rng } from './rng';
+
+function makeNumberLine(
+  start: number,
+  jumps: Array<{ delta: number; label?: string }>,
+  end: number,
+): NumberLineVisualPayload | undefined {
+  let maxVal = Math.max(start, end, 10);
+  let pos = start;
+  for (const j of jumps) {
+    pos += j.delta;
+    if (pos < 0 || pos > 20) return undefined;
+    if (pos > maxVal) maxVal = pos;
+  }
+  if (start > 20 || end > 20 || maxVal > 20) return undefined;
+  return {
+    kind: 'number_line',
+    min: 0,
+    max: maxVal <= 10 ? 10 : 20,
+    start,
+    jumps,
+    highlightEnd: end,
+  };
+}
+
+function genBasicArithmetic(rng: Rng, options: GeneratorOptions, asInput: boolean): Question {
+  const { semester, level } = options;
+  const maxN = maxRangeFor(semester, level);
+  const twoDigitBias = semester !== 'hk1' && level !== 'truong';
+  const isAdd = rng() < 0.5;
+
+  if (isAdd) {
+    const [a, b] = pickNoCarryAddPair(rng, maxN, 1, 1, twoDigitBias);
+    const ans = a + b;
+    const explainVisual = makeNumberLine(a, [{ delta: b, label: `+${b}` }], ans);
+    return {
+      id: uid('t2_add', rng),
+      topic: 2,
+      semester,
+      level,
+      promptText: `Tính: ${a} + ${b} = ?`,
+      highlightKeywords: kw(options, ['Tính']),
+      explainVisualPayload: explainVisual,
+      answerType: asInput ? 'number_input' : 'multiple_choice',
+      correctAnswer: String(ans),
+      options: asInput
+        ? undefined
+        : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), Math.abs(a - b)], 0, 100),
+      kidExplanationSteps:
+        a >= 10 || b >= 10
+          ? [
+              `Cộng hàng đơn vị: ${a % 10} + ${b % 10} = ${(a % 10) + (b % 10)}.`,
+              `Cộng hàng chục: ${Math.floor(a / 10)} + ${Math.floor(b / 10)} = ${Math.floor(a / 10) + Math.floor(b / 10)}.`,
+              `Vậy ${a} + ${b} = ${ans}.`,
+            ]
+          : [
+              `Bắt đầu từ số ${a}, đếm thêm ${b} đơn vị.`,
+              `Ta được ${a} + ${b} = ${ans}.`,
+            ],
+      hintText: a >= 10 || b >= 10 ? 'Cộng hàng đơn vị với hàng đơn vị, hàng chục với hàng chục.' : `Đếm thêm ${b} bắt đầu từ ${a}.`,
+    };
+  }
+
+  const [a, b] = pickNoBorrowSubPair(rng, maxN, 1, 0, twoDigitBias);
+  const ans = a - b;
+  const explainVisual = makeNumberLine(a, [{ delta: -b, label: `-${b}` }], ans);
+  return {
+    id: uid('t2_sub', rng),
+    topic: 2,
+    semester,
+    level,
+    promptText: `Tính: ${a} - ${b} = ?`,
+    highlightKeywords: kw(options, ['Tính']),
+    explainVisualPayload: explainVisual,
+    answerType: asInput ? 'number_input' : 'multiple_choice',
+    correctAnswer: String(ans),
+    options: asInput
+      ? undefined
+      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), ans + 2], 0, 100),
+    kidExplanationSteps:
+      a >= 10
+        ? [
+            `Trừ hàng đơn vị: ${a % 10} - ${b % 10} = ${(a % 10) - (b % 10)}.`,
+            `Trừ hàng chục: ${Math.floor(a / 10)} - ${Math.floor(b / 10)} = ${Math.floor(a / 10) - Math.floor(b / 10)}.`,
+            `Vậy ${a} - ${b} = ${ans}.`,
+          ]
+        : [
+            `Bắt đầu từ số ${a}, đếm lùi ${b} đơn vị.`,
+            `Ta được ${a} - ${b} = ${ans}.`,
+          ],
+    hintText: a >= 10 ? 'Trừ hàng đơn vị trước, sau đó trừ hàng chục.' : `Đếm lùi ${b} bước từ số ${a}.`,
+  };
+}
+
+function genCarryOver10Within20(rng: Rng, options: GeneratorOptions, asInput: boolean): Question {
+  const { semester, level } = options;
+  const isAdd = rng() < 0.5;
+
+  if (isAdd) {
+    const [a, b] = pickCarryAddPair(rng);
+    const ans = a + b;
+    const toTen = 10 - a;
+    const rem = b - toTen;
+    const explainVisual = makeNumberLine(
+      a,
+      [
+        { delta: toTen, label: `+${toTen}` },
+        { delta: rem, label: `+${rem}` },
+      ],
+      ans,
+    );
+    return {
+      id: uid('t2_carry', rng),
+      topic: 2,
+      semester,
+      level,
+      promptText: `Tính nhẩm (nâng cao): ${a} + ${b} = ?`,
+      highlightKeywords: kw(options, ['Tính nhẩm']),
+      explainVisualPayload: explainVisual,
+      answerType: asInput ? 'number_input' : 'multiple_choice',
+      correctAnswer: String(ans),
+      options: asInput
+        ? undefined
+        : buildNumericOptions(rng, ans, [ans - 1, ans + 1, ans - 10], 1, 20),
+      kidExplanationSteps: [
+        `Tách ${b} thành ${toTen} và ${rem} để ghép với ${a} cho tròn 10.`,
+        `Ta có: ${a} + ${toTen} = 10.`,
+        `Rồi lấy 10 + ${rem} = ${ans}.`,
+      ],
+      hintText: `Tách ${b} thành ${toTen} + ${rem} để cộng với ${a} thành 10 trước nhé!`,
+    };
+  }
+
+  const [a, b] = pickBorrowSubPair(rng);
+  const ans = a - b;
+  const toTen = a - 10;
+  const rem = b - toTen;
+  const explainVisual = makeNumberLine(
+    a,
+    [
+      { delta: -toTen, label: `-${toTen}` },
+      { delta: -rem, label: `-${rem}` },
+    ],
+    ans,
+  );
+  return {
+    id: uid('t2_borrow', rng),
+    topic: 2,
+    semester,
+    level,
+    promptText: `Tính nhẩm (nâng cao): ${a} - ${b} = ?`,
+    highlightKeywords: kw(options, ['Tính nhẩm']),
+    explainVisualPayload: explainVisual,
+    answerType: asInput ? 'number_input' : 'multiple_choice',
+    correctAnswer: String(ans),
+    options: asInput
+      ? undefined
+      : buildNumericOptions(rng, ans, [ans - 1, ans + 1, ans + 2], 0, 20),
+    kidExplanationSteps: [
+      `Tách ${b} thành ${toTen} và ${rem} để trừ cho tròn 10.`,
+      `Ta có: ${a} - ${toTen} = 10.`,
+      `Rồi lấy 10 - ${rem} = ${ans}.`,
+    ],
+    hintText: `Trừ bớt ${toTen} để về 10 trước, rồi trừ tiếp phần còn lại (${rem}).`,
+  };
+}
+
+function genChainExpression(rng: Rng, options: GeneratorOptions, asInput: boolean): Question {
+  const { semester, level } = options;
+  const maxN = maxRangeFor(semester, level);
+  const pattern = pick(rng, ['add_sub', 'sub_add', 'sub_sub'] as const);
+
+  let a = 5;
+  let b = 2;
+  let c = 1;
+  let op1: '+' | '-' = '+';
+  let op2: '+' | '-' = '-';
+  let mid = 7;
+  let ans = 6;
+
+  for (let attempt = 0; attempt < 250; attempt++) {
+    if (pattern === 'add_sub') {
+      const [x, y] = pickNoCarryAddPair(rng, maxN, 1, 1, semester !== 'hk1' && level !== 'truong');
+      const m = x + y;
+      const z = randInt(rng, 1, Math.max(1, m));
+      if (isNoBorrowSub(m, z) && m - z >= 0) {
+        a = x;
+        b = y;
+        c = z;
+        op1 = '+';
+        op2 = '-';
+        mid = m;
+        ans = m - z;
+        break;
+      }
+    } else if (pattern === 'sub_add') {
+      const [x, y] = pickNoBorrowSubPair(rng, maxN, 1, 1, semester !== 'hk1' && level !== 'truong');
+      const m = x - y;
+      const maxC = maxN - m;
+      if (maxC >= 1) {
+        const z = randInt(rng, 1, maxC);
+        if (isNoCarryAdd(m, z)) {
+          a = x;
+          b = y;
+          c = z;
+          op1 = '-';
+          op2 = '+';
+          mid = m;
+          ans = m + z;
+          break;
+        }
+      }
+    } else {
+      const [x, y] = pickNoBorrowSubPair(rng, maxN, 1, 2, semester !== 'hk1' && level !== 'truong');
+      const m = x - y;
+      const z = randInt(rng, 1, Math.max(1, m));
+      if (isNoBorrowSub(m, z) && m - z >= 0) {
+        a = x;
+        b = y;
+        c = z;
+        op1 = '-';
+        op2 = '-';
+        mid = m;
+        ans = m - z;
+        break;
+      }
+    }
+  }
+
+  const explainVisual = makeNumberLine(
+    a,
+    [
+      { delta: op1 === '+' ? b : -b, label: `${op1}${b}` },
+      { delta: op2 === '+' ? c : -c, label: `${op2}${c}` },
+    ],
+    ans,
+  );
+
+  return {
+    id: uid('t2_chain', rng),
+    topic: 2,
+    semester,
+    level,
+    promptText: `Tính giá trị biểu thức: ${a} ${op1} ${b} ${op2} ${c} = ?`,
+    highlightKeywords: kw(options, ['Tính giá trị']),
+    explainVisualPayload: explainVisual,
+    answerType: asInput ? 'number_input' : 'multiple_choice',
+    correctAnswer: String(ans),
+    options: asInput
+      ? undefined
+      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), mid], 0, 100),
+    kidExplanationSteps: [
+      `Thực hiện phép tính từ trái sang phải.`,
+      `Bước 1: ${a} ${op1} ${b} = ${mid}.`,
+      `Bước 2: ${mid} ${op2} ${c} = ${ans}.`,
+    ],
+    hintText: `Tính từ trái sang phải từng bước một: tính ${a} ${op1} ${b} trước nhé!`,
+  };
+}
+
+function genMissingNumber(rng: Rng, options: GeneratorOptions, asInput: boolean): Question {
+  const { semester, level } = options;
+  const maxN = maxRangeFor(semester, level);
+  const twoDigitBias = semester !== 'hk1' && level !== 'truong';
+
+  // Two-sided equation at quoc_gia / tinh (e.g. A + ? = B - C)
+  if ((level === 'quoc_gia' || level === 'tinh') && rng() < 0.4) {
+    for (let attempt = 0; attempt < 200; attempt++) {
+      const [b, c] = pickNoBorrowSubPair(rng, maxN, 1, 2, twoDigitBias);
+      const rhs = b - c;
+      const a = randInt(rng, 1, rhs - 1);
+      const x = rhs - a;
+      if (x >= 1 && isNoCarryAdd(a, x) && isNoBorrowSub(rhs, a)) {
+        return {
+          id: uid('t2_eq2', rng),
+          topic: 2,
+          semester,
+          level,
+          promptText: `Tìm số thích hợp điền vào dấu ?: ${a} + ? = ${b} - ${c}`,
+          highlightKeywords: kw(options, ['dấu ?']),
+          explainVisualPayload: makeNumberLine(a, [{ delta: x, label: `+${x}` }], rhs),
+          answerType: asInput ? 'number_input' : 'multiple_choice',
+          correctAnswer: String(x),
+          options: asInput
+            ? undefined
+            : buildNumericOptions(rng, x, [rhs, x + 1, Math.max(0, x - 1)], 0, 100),
+          kidExplanationSteps: [
+            `Tính vế phải trước: ${b} - ${c} = ${rhs}.`,
+            `Khi đó ta có: ${a} + ? = ${rhs}.`,
+            `Suy ra ? = ${rhs} - ${a} = ${x}.`,
+          ],
+          hintText: `Tính kết quả của ${b} - ${c} trước, rồi tìm số cộng với ${a} để bằng kết quả đó.`,
+        };
+      }
+    }
+  }
+
+  const form = pick(rng, ['left_add', 'right_sub', 'left_sub'] as const);
+  if (form === 'left_add') {
+    const [x, a] = pickNoCarryAddPair(rng, maxN, 1, 1, twoDigitBias);
+    const b = x + a;
+    if (isNoBorrowSub(b, a)) {
+      return {
+        id: uid('t2_miss1', rng),
+        topic: 2,
+        semester,
+        level,
+        promptText: `Điền số thích hợp vào dấu ?: ? + ${a} = ${b}`,
+        highlightKeywords: kw(options, ['dấu ?']),
+        explainVisualPayload: makeNumberLine(x, [{ delta: a, label: `+${a}` }], b),
+        answerType: asInput ? 'number_input' : 'multiple_choice',
+        correctAnswer: String(x),
+        options: asInput
+          ? undefined
+          : buildNumericOptions(rng, x, [x + 1, Math.max(0, x - 1), b], 0, 100),
+        kidExplanationSteps: [
+          `Muốn tìm số hạng chưa biết, ta lấy tổng trừ đi số hạng đã biết.`,
+          `Ta có: ${b} - ${a} = ${x}.`,
+          `Kiểm tra lại: ${x} + ${a} = ${b} (đúng).`,
+        ],
+        hintText: `Số nào cộng thêm ${a} thì bằng ${b}?`,
+      };
+    }
+  }
+
+  if (form === 'right_sub') {
+    const [a, x] = pickNoBorrowSubPair(rng, maxN, 1, 1, twoDigitBias);
+    const b = a - x;
+    if (isNoBorrowSub(a, b)) {
+      return {
+        id: uid('t2_miss2', rng),
+        topic: 2,
+        semester,
+        level,
+        promptText: `Điền số thích hợp vào dấu ?: ${a} - ? = ${b}`,
+        highlightKeywords: kw(options, ['dấu ?']),
+        explainVisualPayload: makeNumberLine(a, [{ delta: -x, label: `-${x}` }], b),
+        answerType: asInput ? 'number_input' : 'multiple_choice',
+        correctAnswer: String(x),
+        options: asInput
+          ? undefined
+          : buildNumericOptions(rng, x, [x + 1, Math.max(0, x - 1), b], 0, 100),
+        kidExplanationSteps: [
+          `Muốn tìm số trừ, ta lấy số bị trừ trừ đi hiệu.`,
+          `Ta có: ${a} - ${b} = ${x}.`,
+          `Kiểm tra lại: ${a} - ${x} = ${b} (đúng).`,
+        ],
+        hintText: `${a} bớt đi mấy thì còn ${b}?`,
+      };
+    }
+  }
+
+  // left_sub: ? - a = b -> x = a + b
+  const [a, b] = pickNoCarryAddPair(rng, maxN, 1, 1, twoDigitBias);
+  const x = a + b;
+  return {
+    id: uid('t2_miss3', rng),
+    topic: 2,
+    semester,
+    level,
+    promptText: `Điền số thích hợp vào dấu ?: ? - ${a} = ${b}`,
+    highlightKeywords: kw(options, ['dấu ?']),
+    explainVisualPayload: makeNumberLine(x, [{ delta: -a, label: `-${a}` }], b),
+    answerType: asInput ? 'number_input' : 'multiple_choice',
+    correctAnswer: String(x),
+    options: asInput
+      ? undefined
+      : buildNumericOptions(rng, x, [Math.abs(a - b), x + 1, Math.max(0, x - 1)], 0, 100),
+    trapTag: 'nham_them_bot',
+    kidExplanationSteps: [
+      `Cẩn thận! Dấu ? là số ban đầu (số bị trừ) nên phải LỚN HƠN ${b}.`,
+      `Ta lấy ${b} + ${a} = ${x}.`,
+      `Kiểm tra lại: ${x} - ${a} = ${b} (đúng).`,
+    ],
+    hintText: `Số nào bớt đi ${a} thì còn ${b}? Hãy cộng ${b} và ${a} lại nhé!`,
+  };
+}
+
+function genMissingSign(rng: Rng, options: GeneratorOptions): Question {
+  const { semester, level } = options;
+  const maxN = maxRangeFor(semester, level);
+  const isAdd = rng() < 0.5;
+
+  if (isAdd) {
+    const [a, b] = pickNoCarryAddPair(rng, maxN, 1, 1, semester !== 'hk1');
+    const c = a + b;
+    return {
+      id: uid('t2_sign', rng),
+      topic: 2,
+      semester,
+      level,
+      promptText: `Điền dấu thích hợp (+ hoặc -) vào chỗ chấm: ${a} ... ${b} = ${c}`,
+      highlightKeywords: kw(options, ['dấu thích hợp']),
+      answerType: 'multiple_choice',
+      correctAnswer: '+',
+      options: buildStringOptions(rng, '+', ['-', '>', '<'], 4),
+      kidExplanationSteps: [
+        `Kết quả ${c} lớn hơn ${a} nên ta phải dùng phép cộng.`,
+        `Kiểm tra: ${a} + ${b} = ${c}.`,
+      ],
+      hintText: `So sánh kết quả ${c} với số đầu tiên ${a}: lớn hơn thì chọn +, bé hơn thì chọn -.`,
+    };
+  }
+
+  const [a, b] = pickNoBorrowSubPair(rng, maxN, 1, 1, semester !== 'hk1');
+  const c = a - b;
+  return {
+    id: uid('t2_sign', rng),
+    topic: 2,
+    semester,
+    level,
+    promptText: `Điền dấu thích hợp (+ hoặc -) vào chỗ chấm: ${a} ... ${b} = ${c}`,
+    highlightKeywords: kw(options, ['dấu thích hợp']),
+    answerType: 'multiple_choice',
+    correctAnswer: '-',
+    options: buildStringOptions(rng, '-', ['+', '>', '<'], 4),
+    kidExplanationSteps: [
+      `Kết quả ${c} bé hơn ${a} nên ta phải dùng phép trừ.`,
+      `Kiểm tra: ${a} - ${b} = ${c}.`,
+    ],
+    hintText: `So sánh kết quả ${c} với số đầu tiên ${a}: bé hơn thì chọn -.`,
+  };
+}
+
+function genInequalityTrap(rng: Rng, options: GeneratorOptions, asInput: boolean): Question {
+  const { semester, level } = options;
+  const maxN = semester === 'hk1' ? 10 : Math.min(20, maxRangeFor(semester, level));
+
+  // a + ? < b -> largest whole number ? is b - a - 1
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const a = randInt(rng, 2, maxN - 3);
+    const diff = randInt(rng, 2, Math.min(6, maxN - a));
+    const b = a + diff;
+    const ans = diff - 1;
+    if (
+      b <= maxN &&
+      ans >= 1 &&
+      isNoCarryAdd(a, ans) &&
+      isNoBorrowSub(b, a) &&
+      isNoBorrowSub(diff, 1)
+    ) {
+      return {
+        id: uid('t2_ineq', rng),
+        topic: 2,
+        semester,
+        level,
+        promptText: `Tìm số lớn nhất điền vào dấu ? sao cho: ${a} + ? < ${b}`,
+        highlightKeywords: kw(options, ['lớn nhất', '<']),
+        explainVisualPayload: makeNumberLine(a, [{ delta: ans, label: `+${ans}` }], a + ans),
+        answerType: asInput ? 'number_input' : 'multiple_choice',
+        correctAnswer: String(ans),
+        options: asInput
+          ? undefined
+          : buildNumericOptions(rng, ans, [diff, diff + 1, Math.max(0, ans - 1)], 0, 20),
+        trapTag: 'bat_dang_thuc',
+        kidExplanationSteps: [
+          `Vì ${a} + ? phải BÉ HƠN hẳn ${b}, nên tổng lớn nhất có thể là ${b - 1}.`,
+          `Ta tìm số sao cho ${a} + ? = ${b - 1}.`,
+          `Suy ra số lớn nhất cần tìm là ${ans} (vì ${a} + ${ans} = ${a + ans} < ${b}).`,
+        ],
+        hintText: `Cẩn thận bẫy dấu <: ${a} + ${diff} = ${b} không bé hơn ${b}, nên phải lùi xuống 1 đơn vị!`,
+      };
+    }
+  }
+
+  return genBasicArithmetic(rng, options, asInput);
+}
+
+export function generateTopic2Question(
+  options: GeneratorOptions,
+  rng?: Rng,
+  forceAnswerType?: 'multiple_choice' | 'number_input',
+): Question {
+  const r = rng ?? createRng(options.seed);
+  const { level } = options;
+  const asInput = forceAnswerType === 'number_input';
+
+  if (canUseCarryOver10(options) && r() < 0.38) {
+    return genCarryOver10Within20(r, options, asInput);
+  }
+
+  const builders: Array<() => Question> = [
+    () => genBasicArithmetic(r, options, asInput),
+    () => genMissingNumber(r, options, asInput),
+  ];
+
+  if (!asInput) {
+    builders.push(() => genMissingSign(r, options));
+  }
+  if (level !== 'truong') {
+    builders.push(() => genChainExpression(r, options, asInput));
+  }
+  if (level === 'tinh' || level === 'quoc_gia') {
+    builders.push(() => genInequalityTrap(r, options, asInput));
+  }
+
+  return pick(r, builders)();
+}

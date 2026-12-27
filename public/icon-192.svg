@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" width="192" height="192" role="img" aria-label="Bé Chinh Phục Violympic Toán 1">
+  <rect width="192" height="192" rx="40" fill="#FFFDF7" />
+  <rect x="12" y="12" width="168" height="168" rx="32" fill="#E8F6EE" stroke="#2D8A68" stroke-width="5" />
+  <circle cx="52" cy="52" r="16" fill="#FFE6A7" />
+  <circle cx="144" cy="142" r="14" fill="#FFD5C2" />
+  <path d="M96 36 L110 66 L143 70 L118 93 L125 126 L96 109 L67 126 L74 93 L49 70 L82 66 Z" fill="#F6C358" stroke="#2D3142" stroke-width="4.5" stroke-linejoin="round" />
+  <circle cx="96" cy="112" r="34" fill="#FFFDF7" stroke="#2D3142" stroke-width="4.5" />
+  <path d="M87 101 L97 94 L97 127 M86 127 L108 127" fill="none" stroke="#2D8A68" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>
