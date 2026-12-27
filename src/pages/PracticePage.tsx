@@ -2,12 +2,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpDown,
+  BarChart3,
   BookOpen,
+  Boxes,
   Calculator,
   CheckCircle2,
   Coins,
+  Compass,
   Hash,
   Lightbulb,
+  PieChart,
   Play,
   RotateCcw,
   Ruler,
@@ -19,9 +23,10 @@ import {
   VolumeX,
 } from 'lucide-react';
 import {
+  getTopicMeta,
+  GRADE_LABELS,
   LEVEL_LABELS,
   SEMESTER_LABELS,
-  TOPIC_META,
   TRAP_LABELS,
   type AccentToken,
 } from '../contracts';
@@ -29,7 +34,8 @@ import { ExplanationModal } from '../components/ExplanationModal';
 import { Mascot } from '../components/Mascot';
 import { QuestionCard } from '../components/QuestionCard';
 import { generatePracticeSet, generateTopicQuestion } from '../generators';
-import type { AppState, MascotMood, Question, TopicId, TrapTag } from '../types';
+import type { Grade, GradeState, MascotMood, Question, TopicId, TrapTag } from '../types';
+import { evaluateAnswer } from '../utils/answerCheck';
 import { calculatePracticeReward } from '../utils/gamification';
 import { playClick, playCorrect, playRoundComplete, playWrong } from '../utils/sound';
 import { speakVietnamese, stopSpeech } from '../utils/tts';
@@ -44,11 +50,11 @@ export interface TargetedPracticeRequest {
 }
 
 export interface PracticePageProps {
-  appState: AppState;
-  allowCarryOver10: boolean;
-  highlightKeywords: boolean;
+  gradeState: GradeState;
+  activeGrade: Grade;
   targetedRequest: TargetedPracticeRequest | null;
   onConsumeTargetedRequest: () => void;
+  onPracticeActiveChange: (active: boolean) => void;
   onRecordAttempt: (
     question: Question,
     isCorrect: boolean,
@@ -68,12 +74,20 @@ export interface PracticePageProps {
 const TOPIC_IDS: TopicId[] = [1, 2, 3, 4, 5, 6, 7, 8];
 const QUESTION_COUNTS = [5, 10, 15] as const;
 
-const PRAISE_LINES = [
+const PRAISE_LINES_G1 = [
   'Tuyệt vời quá!',
   'Bé tính nhanh như chớp!',
   'Chính xác rồi, giỏi lắm!',
   'Hoan hô, không bị mắc bẫy luôn!',
   'Xuất sắc, tiếp tục phát huy nhé!',
+];
+
+const PRAISE_LINES_G4 = [
+  'Chuẩn xác!',
+  'Tư duy rất sắc!',
+  'Xuất sắc!',
+  'Nhận diện bẫy rất nhanh!',
+  'Rất chắc chắn, tiếp tục phát huy!',
 ];
 
 function getTopicIcon(iconName: string) {
@@ -84,6 +98,14 @@ function getTopicIcon(iconName: string) {
       return Calculator;
     case 'ArrowUpDown':
       return ArrowUpDown;
+    case 'Boxes':
+      return Boxes;
+    case 'PieChart':
+      return PieChart;
+    case 'Compass':
+      return Compass;
+    case 'BarChart3':
+      return BarChart3;
     case 'Shapes':
       return Shapes;
     case 'Ruler':
@@ -141,26 +163,32 @@ function getAccentIconBg(accent: AccentToken): string {
 
 function buildTargetedQuestions(
   req: TargetedPracticeRequest,
-  appState: AppState,
-  allowCarryOver10: boolean,
-  highlightKeywords: boolean,
+  gradeState: GradeState,
+  activeGrade: Grade,
 ): Question[] {
-  const { defaultSemester, defaultLevel } = appState.settings;
+  const {
+    defaultSemester,
+    defaultLevel,
+    allowCarryOver10,
+    allowDivisibilityRules,
+    highlightKeywords,
+  } = gradeState.settings;
   const result: Question[] = [];
   const usedPrompts = new Set<string>();
   const targetTraps = new Set<TrapTag>(req.trapTags);
   const candidateTopics: TopicId[] =
     req.topics.length > 0 ? req.topics : [8, 4, 5, 6, 1, 2, 3, 7];
 
-  // Try matching exact trap tags first, then fill with candidate topics
   let attempts = 0;
   while (result.length < req.count && attempts < req.count * 12) {
     attempts += 1;
     const topic = candidateTopics[attempts % candidateTopics.length];
     const q = generateTopicQuestion(topic, {
+      grade: activeGrade,
       semester: defaultSemester,
       level: defaultLevel,
       allowCarryOver10,
+      allowDivisibilityRules,
       highlightKeywords,
     });
     const matchesTrap =
@@ -171,13 +199,14 @@ function buildTargetedQuestions(
     }
   }
 
-  // Top up if fewer than count matched strict trap tags
   while (result.length < req.count) {
     const topic = candidateTopics[result.length % candidateTopics.length];
     const q = generateTopicQuestion(topic, {
+      grade: activeGrade,
       semester: defaultSemester,
       level: defaultLevel,
       allowCarryOver10,
+      allowDivisibilityRules,
       highlightKeywords,
     });
     result.push(q);
@@ -187,16 +216,17 @@ function buildTargetedQuestions(
 }
 
 export function PracticePage({
-  appState,
-  allowCarryOver10,
-  highlightKeywords,
+  gradeState,
+  activeGrade,
   targetedRequest,
   onConsumeTargetedRequest,
+  onPracticeActiveChange,
   onRecordAttempt,
   onSessionComplete,
   onToggleTts,
 }: PracticePageProps) {
-  const { settings, progress, topicStats } = appState;
+  const { settings, progress, topicStats } = gradeState;
+  const isGrade4 = activeGrade === 4;
 
   const [selectedTopic, setSelectedTopic] = useState<TopicId>(1);
   const [questionCount, setQuestionCount] = useState<number>(10);
@@ -228,17 +258,31 @@ export function PracticePage({
 
   const currentQuestion = questions[currentIndex] ?? null;
 
+  // Sync active session state to App for grade-switch guard
+  useEffect(() => {
+    onPracticeActiveChange(phase === 'playing');
+    return () => {
+      onPracticeActiveChange(false);
+    };
+  }, [phase, onPracticeActiveChange]);
+
+  // Reset to setup when switching grade
+  useEffect(() => {
+    setPhase('setup');
+    setQuestions([]);
+    setCurrentIndex(0);
+    setSelectedAnswer('');
+    setSubmitted(false);
+    setIsCorrect(null);
+    setShowExplanation(false);
+  }, [activeGrade]);
+
   // Handle direct targeted remediation session from Parent Dashboard
   useEffect(() => {
     if (!targetedRequest || consumedReqIdRef.current === targetedRequest.id) return;
     consumedReqIdRef.current = targetedRequest.id;
 
-    const generated = buildTargetedQuestions(
-      targetedRequest,
-      appState,
-      allowCarryOver10,
-      highlightKeywords,
-    );
+    const generated = buildTargetedQuestions(targetedRequest, gradeState, activeGrade);
     setQuestions(generated);
     setSessionTitle(targetedRequest.title);
     setCurrentIndex(0);
@@ -251,18 +295,16 @@ export function PracticePage({
     setMistakeCount(0);
     setUsedHintCount(0);
     setCombo(0);
-    setPraiseMessage('Bài luyện tập riêng giúp bé vượt qua các câu hay nhầm!');
+    setPraiseMessage(
+      isGrade4
+        ? 'Bộ bài tập chuyên sâu khắc phục các dạng bẫy hay nhầm!'
+        : 'Bài luyện tập riêng giúp bé vượt qua các câu hay nhầm!',
+    );
     setElapsedSeconds(0);
     questionStartRef.current = Date.now();
     setPhase('playing');
     onConsumeTargetedRequest();
-  }, [
-    targetedRequest,
-    appState,
-    allowCarryOver10,
-    highlightKeywords,
-    onConsumeTargetedRequest,
-  ]);
+  }, [targetedRequest, gradeState, activeGrade, isGrade4, onConsumeTargetedRequest]);
 
   // Live session timer
   useEffect(() => {
@@ -287,15 +329,18 @@ export function PracticePage({
   const startTopicSession = (topic: TopicId = selectedTopic, count: number = questionCount) => {
     playClick();
     const generated = generatePracticeSet({
+      grade: activeGrade,
       semester: settings.defaultSemester,
       level: settings.defaultLevel,
       topic,
       count,
-      allowCarryOver10,
-      highlightKeywords,
+      allowCarryOver10: settings.allowCarryOver10,
+      allowDivisibilityRules: settings.allowDivisibilityRules,
+      requireSimplifiedFraction: settings.requireSimplifiedFraction,
+      highlightKeywords: settings.highlightKeywords,
     });
     setQuestions(generated);
-    setSessionTitle(TOPIC_META[topic].title);
+    setSessionTitle(getTopicMeta(activeGrade, topic).title);
     setCurrentIndex(0);
     setSelectedAnswer('');
     setSubmitted(false);
@@ -317,12 +362,12 @@ export function PracticePage({
     const trimmed = rawAnswer.trim();
     if (!trimmed) return;
 
-    const normalizedUser = trimmed.replace(/\s+/g, ' ').toLowerCase();
-    const normalizedCorrect = currentQuestion.correctAnswer
-      .trim()
-      .replace(/\s+/g, ' ')
-      .toLowerCase();
-    const right = normalizedUser === normalizedCorrect;
+    const verdict = evaluateAnswer(
+      currentQuestion,
+      trimmed,
+      settings.requireSimplifiedFraction,
+    );
+    const right = verdict === 'correct';
 
     const spentSec = Math.max(1, Math.round((Date.now() - questionStartRef.current) / 1000));
     const nextCombo = right ? combo + 1 : 0;
@@ -337,14 +382,19 @@ export function PracticePage({
     if (right) {
       playCorrect();
       setCorrectCount((prev) => prev + 1);
-      const line = PRAISE_LINES[(currentIndex + nextCombo) % PRAISE_LINES.length];
+      const pool = isGrade4 ? PRAISE_LINES_G4 : PRAISE_LINES_G1;
+      const line = pool[(currentIndex + nextCombo) % pool.length];
       setPraiseMessage(
         nextCombo >= 3 ? `Chuỗi ${nextCombo} câu đúng liên tiếp! ${line}` : line,
       );
     } else {
       playWrong();
       setMistakeCount((prev) => prev + 1);
-      setPraiseMessage('Không sao đâu, cùng xem hướng dẫn từng bước nhé!');
+      setPraiseMessage(
+        isGrade4
+          ? 'Xem kỹ phân tích từng bước để tránh lặp lỗi tương tự.'
+          : 'Không sao đâu, cùng xem hướng dẫn từng bước nhé!',
+      );
       setShowExplanation(true);
     }
   };
@@ -467,6 +517,9 @@ export function PracticePage({
         {/* Interactive Question Card */}
         <QuestionCard
           question={currentQuestion}
+          grade={activeGrade}
+          mode="practice"
+          requireSimplifiedFraction={settings.requireSimplifiedFraction}
           questionIndex={currentIndex}
           totalQuestions={questions.length}
           selectedAnswer={selectedAnswer}
@@ -474,7 +527,7 @@ export function PracticePage({
           isCorrect={isCorrect}
           showHint={showHint}
           allowHints={hintsEnabled}
-          highlightKeywords={highlightKeywords}
+          highlightKeywords={settings.highlightKeywords}
           ttsEnabled={settings.ttsEnabled}
           onAnswerChange={setSelectedAnswer}
           onSubmit={handleSubmitAnswer}
@@ -523,6 +576,7 @@ export function PracticePage({
 
         <ExplanationModal
           open={showExplanation}
+          grade={activeGrade}
           question={currentQuestion}
           userAnswer={selectedAnswer}
           isCorrect={Boolean(isCorrect)}
@@ -625,14 +679,14 @@ export function PracticePage({
   }
 
   // Setup screen: pick 1 of 8 topics + count + quick toggles
-  const selectedMeta = TOPIC_META[selectedTopic];
+  const selectedMeta = getTopicMeta(activeGrade, selectedTopic);
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-28 pt-6 md:pb-12">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">
-            Luyện Tập Theo 8 Chuyên Đề Trọng Tâm
+            Luyện Tập 8 Chuyên Đề ({GRADE_LABELS[activeGrade].name})
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
             Phạm vi hiện tại: {SEMESTER_LABELS[settings.defaultSemester]} và{' '}
@@ -685,7 +739,7 @@ export function PracticePage({
       {/* 8 Topic Cards Grid */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {TOPIC_IDS.map((id) => {
-          const meta = TOPIC_META[id];
+          const meta = getTopicMeta(activeGrade, id);
           const stat = topicStats[id];
           const acc =
             stat.attempted > 0 ? Math.round((stat.correct / stat.attempted) * 100) : null;

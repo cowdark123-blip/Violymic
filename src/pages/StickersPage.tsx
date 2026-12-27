@@ -1,6 +1,6 @@
 import { Check, Coins, Lock, Palette, Sparkles, Star, Wand2 } from 'lucide-react';
 import { Mascot } from '../components/Mascot';
-import type { AccessoryId, AppState, MascotId, PaperThemeId } from '../types';
+import type { AccessoryId, GradeState, MascotId, PaperThemeId } from '../types';
 import {
   ACCESSORIES,
   MASCOTS,
@@ -12,7 +12,7 @@ import { playClick, playGift } from '../utils/sound';
 import { fireGentleConfetti } from './extraPrefs';
 
 export interface StickersPageProps {
-  appState: AppState;
+  gradeState: GradeState;
   onUnlockSticker: (stickerId: string, priceCoins: number) => void;
   onSelectMascot: (mascotId: MascotId) => void;
   onUnlockOrSelectAccessory: (accessoryId: AccessoryId, priceCoins: number) => void;
@@ -219,13 +219,13 @@ function StickerSvgBadge({
 }
 
 export function StickersPage({
-  appState,
+  gradeState,
   onUnlockSticker,
   onSelectMascot,
   onUnlockOrSelectAccessory,
   onUnlockOrSelectPaper,
 }: StickersPageProps) {
-  const { progress, settings } = appState;
+  const { progress, settings } = gradeState;
 
   const handleStickerUnlock = (sticker: StickerDefinition) => {
     if (progress.unlockedStickers.includes(sticker.id)) return;

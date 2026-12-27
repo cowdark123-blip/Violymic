@@ -12,6 +12,7 @@ import {
 import type { GameRoundOutcome, SortingGridGameProps } from '../contracts';
 import { createMistakeQuestionFromSorting } from '../generators';
 import type { Question, SortingItem } from '../types';
+import { compareExactKey } from '../utils/fraction';
 import { playClick, playCorrect, playRoundComplete, playWrong } from '../utils/sound';
 import { speakVietnamese, stopSpeech } from '../utils/tts';
 
@@ -40,6 +41,7 @@ function triggerCelebrationConfetti(): void {
 
 export const SortingGridGame: React.FC<SortingGridGameProps> = ({
   gameSet,
+  grade,
   level,
   semester,
   mode,
@@ -48,6 +50,7 @@ export const SortingGridGame: React.FC<SortingGridGameProps> = ({
   onComplete,
   onMistake,
 }) => {
+  const effectiveGrade = gameSet.grade ?? grade ?? 1;
   const [pickedItems, setPickedItems] = useState<SortingItem[]>([]);
   const [wrongTileId, setWrongTileId] = useState<string | null>(null);
   const [shakePhase, setShakePhase] = useState<0 | 1 | 2>(0);
@@ -63,9 +66,7 @@ export const SortingGridGame: React.FC<SortingGridGameProps> = ({
 
   const sortedSequence = useMemo(() => {
     return [...gameSet.items].sort((a, b) =>
-      gameSet.direction === 'asc'
-        ? a.numericValue - b.numericValue
-        : b.numericValue - a.numericValue,
+      gameSet.direction === 'asc' ? compareExactKey(a, b) : compareExactKey(b, a),
     );
   }, [gameSet.direction, gameSet.items]);
 
@@ -80,9 +81,13 @@ export const SortingGridGame: React.FC<SortingGridGameProps> = ({
   );
 
   const directionSpeech =
-    gameSet.direction === 'asc'
-      ? 'Bé hãy chọn các ô theo thứ tự tăng dần, từ bé đến lớn nhé!'
-      : 'Bé hãy chọn các ô theo thứ tự giảm dần, từ lớn đến bé nhé!';
+    effectiveGrade === 4
+      ? gameSet.direction === 'asc'
+        ? 'Hãy chọn các ô theo thứ tự tăng dần, từ bé đến lớn!'
+        : 'Hãy chọn các ô theo thứ tự giảm dần, từ lớn đến bé!'
+      : gameSet.direction === 'asc'
+        ? 'Bé hãy chọn các ô theo thứ tự tăng dần, từ bé đến lớn nhé!'
+        : 'Bé hãy chọn các ô theo thứ tự giảm dần, từ lớn đến bé nhé!';
 
   useEffect(() => {
     setPickedItems([]);
@@ -140,7 +145,7 @@ export const SortingGridGame: React.FC<SortingGridGameProps> = ({
     if (wrongTileId !== null) return;
     if (!expectedItem) return;
 
-    if (item.numericValue === expectedItem.numericValue) {
+    if (compareExactKey(item, expectedItem) === 0) {
       // Correct tile!
       playCorrect();
       const stepIndex = pickedItems.length;
@@ -169,6 +174,7 @@ export const SortingGridGame: React.FC<SortingGridGameProps> = ({
         gameSet.direction,
         semester,
         level,
+        effectiveGrade,
       );
       mistakesRef.current.push({ question: mistakeQ, wrongAnswer: item.display });
       onMistake?.(mistakeQ, item.display);
@@ -385,7 +391,7 @@ export const SortingGridGame: React.FC<SortingGridGameProps> = ({
       <div className="rounded-card border-2 border-line bg-surface p-3.5">
         <div className="mb-2 flex items-center justify-between">
           <span className="font-display text-sm font-bold text-ink-muted">
-            Dãy bé đã chọn ({isAsc ? 'bé đến lớn' : 'lớn đến bé'})
+            {effectiveGrade === 4 ? 'Dãy đã chọn' : 'Dãy bé đã chọn'} ({isAsc ? 'bé đến lớn' : 'lớn đến bé'})
           </span>
           <span className="font-num text-sm font-bold text-mint-strong">
             {pickedItems.length}/{totalCount}

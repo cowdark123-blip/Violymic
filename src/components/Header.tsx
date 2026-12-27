@@ -13,8 +13,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { HeaderProps } from '../contracts';
-import type { NavTab } from '../types';
+import { GRADE_LABELS, type HeaderProps } from '../contracts';
+import type { Grade, NavTab } from '../types';
 import { playClick } from '../utils/sound';
 import { getDueMistakes } from '../utils/spacedRepetition';
 
@@ -33,37 +33,82 @@ const DESKTOP_NAV_ITEMS: DesktopNavItem[] = [
 ];
 
 export const Header: React.FC<HeaderProps> = ({
-  appState,
+  gradeState,
+  activeGrade,
   activeTab,
+  onChangeGrade,
   onNavigate,
   onToggleSound,
   onToggleTts,
 }) => {
-  const dueMistakesCount = getDueMistakes(appState.mistakes).length;
-  const { soundEnabled, ttsEnabled } = appState.settings;
-  const { coins, stars } = appState.progress;
+  const dueMistakesCount = getDueMistakes(gradeState.mistakes).length;
+  const { soundEnabled, ttsEnabled } = gradeState.settings;
+  const { coins, stars } = gradeState.progress;
 
   const handleNav = (tab: NavTab) => {
     playClick();
     onNavigate(tab);
   };
 
+  const handleGradeClick = (g: Grade) => {
+    if (g === activeGrade) return;
+    playClick();
+    onChangeGrade(g);
+  };
+
   return (
     <header className="sticky top-0 z-30 border-b-2 border-line bg-paper/95 backdrop-blur-sm no-print">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 sm:gap-3 px-2.5 py-2 sm:px-4 sm:py-2.5">
-        {/* Brand mark */}
-        <button
-          type="button"
-          onClick={() => handleNav('home')}
-          className="flex min-w-0 items-center gap-1.5 sm:gap-2.5 rounded-card py-1 pr-1 sm:pr-2 text-left transition-tactile hover:opacity-90"
-        >
-          <span className="flex h-8 w-8 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-card border-2 border-mint-strong bg-mint text-on-accent shadow-card">
-            <GraduationCap className="h-5 w-5 sm:h-6 sm:w-6" aria-hidden="true" />
-          </span>
-          <span className="truncate font-display text-sm sm:text-lg xl:text-xl font-bold text-ink">
-            Violympic Toán 1
-          </span>
-        </button>
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-1.5 sm:gap-2.5 px-2.5 py-2 sm:px-4 sm:py-2.5">
+        {/* Brand mark + compact Grade Switcher on sm+ */}
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={() => handleNav('home')}
+            className="flex min-w-0 items-center gap-1.5 sm:gap-2 rounded-card py-1 pr-1 text-left transition-tactile hover:opacity-90"
+          >
+            <span
+              className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-card border-2 text-on-accent shadow-card ${
+                activeGrade === 4
+                  ? 'border-sky-strong bg-sky'
+                  : 'border-mint-strong bg-mint'
+              }`}
+            >
+              <GraduationCap className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <span className="truncate font-display text-sm sm:text-base xl:text-lg font-bold text-ink">
+              {GRADE_LABELS[activeGrade].appTitle}
+            </span>
+          </button>
+
+          {/* Compact L1 | L4 pill on sm+ (Home page hosts full switcher for 390px mobile) */}
+          <div
+            role="group"
+            aria-label="Chuyển khối lớp"
+            className="hidden sm:inline-flex shrink-0 items-center rounded-pill border-2 border-line bg-surface p-0.5"
+          >
+            {([1, 4] as Grade[]).map((g) => {
+              const selected = activeGrade === g;
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => handleGradeClick(g)}
+                  aria-pressed={selected}
+                  aria-label={`Chuyển sang ${GRADE_LABELS[g].name}`}
+                  className={`min-h-[32px] rounded-pill px-2.5 py-0.5 font-display text-xs font-bold whitespace-nowrap transition-colors ${
+                    selected
+                      ? g === 4
+                        ? 'bg-sky text-on-accent'
+                        : 'bg-mint text-on-accent'
+                      : 'text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {GRADE_LABELS[g].shortName}
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Desktop navigation tabs */}
         <nav
@@ -80,9 +125,11 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => handleNav(tab)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`relative flex min-h-[42px] items-center gap-1.5 rounded-pill border-2 px-2.5 xl:px-3 py-1.5 font-display text-xs xl:text-sm font-bold whitespace-nowrap transition-tactile ${
+                className={`relative flex min-h-[40px] items-center gap-1.5 rounded-pill border-2 px-2.5 xl:px-3 py-1.5 font-display text-xs xl:text-sm font-bold whitespace-nowrap transition-tactile ${
                   isActive
-                    ? 'border-mint-strong bg-mint text-on-accent shadow-card'
+                    ? activeGrade === 4
+                      ? 'border-sky-strong bg-sky text-on-accent shadow-card'
+                      : 'border-mint-strong bg-mint text-on-accent shadow-card'
                     : 'border-transparent bg-transparent text-ink-muted hover:bg-surface hover:text-ink'
                 }`}
               >
@@ -110,8 +157,8 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={() => handleNav('rewards')}
-            aria-label={`Bé có ${coins} xu và ${stars} sao`}
-            className="flex min-h-[36px] sm:min-h-[40px] items-center gap-1.5 sm:gap-2 rounded-pill border-2 border-honey bg-honey-soft px-2 sm:px-3 py-1 font-num text-xs sm:text-sm font-bold text-honey-strong transition-tactile hover:bg-honey hover:text-ink"
+            aria-label={`Đang có ${coins} xu và ${stars} sao`}
+            className="flex min-h-[36px] sm:min-h-[38px] items-center gap-1.5 sm:gap-2 rounded-pill border-2 border-honey bg-honey-soft px-2 sm:px-2.5 py-1 font-num text-xs sm:text-sm font-bold text-honey-strong transition-tactile hover:bg-honey hover:text-ink"
           >
             <span className="inline-flex items-center gap-0.5 sm:gap-1">
               <Coins className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" aria-hidden="true" />
@@ -126,9 +173,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Sound toggle */}
           <button
             type="button"
-            onClick={() => {
-              onToggleSound();
-            }}
+            onClick={onToggleSound}
             aria-pressed={soundEnabled}
             aria-label={soundEnabled ? 'Tắt âm thanh hiệu ứng' : 'Bật âm thanh hiệu ứng'}
             title={soundEnabled ? 'Âm thanh: Đang bật' : 'Âm thanh: Đang tắt'}
@@ -178,7 +223,7 @@ export const Header: React.FC<HeaderProps> = ({
             }`}
           >
             <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden xl:inline">Góc Phụ huynh</span>
+            <span className="hidden xl:inline">Phụ huynh</span>
           </button>
         </div>
       </div>

@@ -1,10 +1,18 @@
+export type Grade = 1 | 4;
+
 export type Semester = 'hk1' | 'hk2' | 'all';
 
 export type Level = 'truong' | 'huyen' | 'tinh' | 'quoc_gia';
 
 export type TopicId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
+export interface Fraction {
+  num: number;
+  den: number;
+}
+
 export type TrapTag =
+  // Grade 1 traps
   | 'nham_tang_giam'
   | 'sai_thuoc_ke'
   | 'dem_thieu_hinh'
@@ -18,7 +26,21 @@ export type TrapTag =
   | 'nham_them_bot'
   | 'khong_phai_phu_dinh'
   | 'quy_luat_nguoc'
-  | 'dem_khoi_3d';
+  | 'dem_khoi_3d'
+  // Grade 4 traps
+  | 'gia_tri_chu_so_hang_lop'
+  | 'thu_tu_phep_tinh'
+  | 'chia_co_du_lam_tron_len'
+  | 'so_bi_chia_lon_nhat'
+  | 'phan_so_cung_tu'
+  | 'phan_so_chua_toi_gian'
+  | 'phan_so_phan_con_lai'
+  | 'quen_chia_2_chu_vi'
+  | 'don_vi_dien_tich_100'
+  | 'nam_tron_tram_the_ki'
+  | 'an_hieu_chuyen_do_vat'
+  | 'dau_hieu_chia_het'
+  | 'trong_cay_hai_dau';
 
 export type CountingItemType = 'apple' | 'star' | 'candy' | 'flower' | 'balloon' | 'fish';
 
@@ -147,6 +169,83 @@ export interface PyramidVisualPayload {
   missingPos: [number, number];
 }
 
+// --- Grade 4 SVG Visual Payloads ---
+
+export interface FractionModelItem {
+  num: number;
+  den: number;
+  label?: string;
+  color?: 'mint' | 'honey' | 'peach' | 'sky' | 'berry';
+}
+
+export interface FractionVisualPayload {
+  kind: 'fraction_model';
+  mode: 'circle' | 'bar';
+  items: FractionModelItem[];
+  operation?: '+' | '-' | 'compare';
+  showNumericLabels?: boolean;
+}
+
+export interface ProtractorAngleVisualPayload {
+  kind: 'protractor_angle';
+  /** Angle measure in degrees (10..180) */
+  degrees: number;
+  /** Base rotation of the first ray in degrees (e.g. 0, 15, 25, 30) */
+  baseRotation: number;
+  vertexLabel: string;
+  ray1Label: string;
+  ray2Label: string;
+  /** Always true for reading-angle questions & PrintView A4 */
+  showProtractorDefault?: boolean;
+  /** Optional supplementary/complementary split display (e.g. 90 or 180) */
+  splitTotalDegrees?: 90 | 180;
+  /** Hide angle number on prompt; reveal in explainMode */
+  hideDegreeLabel?: boolean;
+}
+
+export interface BarChartVisualPayload {
+  kind: 'bar_chart';
+  title: string;
+  unit: string;
+  bars: Array<{
+    label: string;
+    value: number;
+    color?: 'mint' | 'honey' | 'peach' | 'sky' | 'berry';
+  }>;
+  highlightMode?: 'max' | 'min' | 'average';
+  averageValue?: number;
+}
+
+export interface RectCompositeVisualPayload {
+  kind: 'rect_composite';
+  shape: 'rectangle' | 'square' | 'parallelogram' | 'rhombus' | 'l_shape';
+  unit: string;
+  /** Rectangle/Square/Parallelogram width (or base) */
+  width?: number;
+  /** Rectangle height or Parallelogram altitude h */
+  height?: number;
+  /** Parallelogram slanted side */
+  side?: number;
+  /** Rhombus diagonals m, n */
+  diag1?: number;
+  diag2?: number;
+  /** L-shape outer dimensions and top-right cut dimensions (guarantees totalW > cutW && totalH > cutH) */
+  totalW?: number;
+  totalH?: number;
+  cutW?: number;
+  cutH?: number;
+  caption?: string;
+}
+
+export interface ParallelPerpVisualPayload {
+  kind: 'parallel_perp';
+  vertices: Array<{ id: string; x: number; y: number }>;
+  edges: Array<[string, string]>;
+  parallelPairs?: Array<[[string, string], [string, string]]>;
+  perpPairs?: Array<[[string, string], [string, string]]>;
+  caption?: string;
+}
+
 export type VisualPayload =
   | CountingVisualPayload
   | NumberLineVisualPayload
@@ -156,12 +255,22 @@ export type VisualPayload =
   | Cubes3DVisualPayload
   | GeometryCountVisualPayload
   | PatternVisualPayload
-  | PyramidVisualPayload;
+  | PyramidVisualPayload
+  | FractionVisualPayload
+  | ProtractorAngleVisualPayload
+  | BarChartVisualPayload
+  | RectCompositeVisualPayload
+  | ParallelPerpVisualPayload;
 
-export type AnswerType = 'multiple_choice' | 'number_input';
+export type AnswerType =
+  | 'multiple_choice'
+  | 'number_input'
+  | 'fraction'
+  | 'number_with_unit';
 
 export interface Question {
   id: string;
+  grade?: Grade;
   topic: TopicId;
   semester: Semester;
   level: Level;
@@ -184,11 +293,16 @@ export interface MatchingCard {
   display: string;
   subVisual?: VisualPayload;
   numericValue: number;
+  /** Exact rational sort/equality key for Grade 4 (fractions, scaled units) */
+  sortKeyNum?: number;
+  sortKeyDen?: number;
 }
 
 export interface MatchingPair {
   pairId: string;
   numericValue: number;
+  sortKeyNum?: number;
+  sortKeyDen?: number;
   left: MatchingCard;
   right: MatchingCard;
   explainText: string;
@@ -196,6 +310,7 @@ export interface MatchingPair {
 }
 
 export interface MatchingGameSet {
+  grade?: Grade;
   pairs: MatchingPair[];
   cards: MatchingCard[];
   /**
@@ -210,10 +325,16 @@ export interface SortingItem {
   id: string;
   display: string;
   numericValue: number;
+  /** Exact rational sort key (num / den) compared via BigInt compareExactKey */
+  sortKeyNum?: number;
+  sortKeyDen?: number;
+  /** Measurement dimension tag to guarantee single-dimension sorting grids */
+  dimension?: 'number' | 'fraction' | 'mass' | 'time' | 'area' | 'length';
   explainText: string;
 }
 
 export interface SortingGameSet {
+  grade?: Grade;
   direction: 'asc' | 'desc';
   items: SortingItem[];
   gridCols: 3 | 4;
@@ -232,6 +353,7 @@ export type MistakeSource =
 
 export interface MistakeRecord {
   id: string;
+  grade?: Grade;
   questionSnapshot: Question;
   source: MistakeSource;
   wrongAnswer: string;
@@ -262,6 +384,7 @@ export interface MockExamRoundSpec {
 }
 
 export interface MockExamConfig {
+  grade: Grade;
   level: Level;
   semester: Semester;
   durationSeconds: number;
@@ -286,6 +409,7 @@ export interface MockExamRoundResult {
 
 export interface MockExamResult {
   id: string;
+  grade?: Grade;
   level: Level;
   semester: Semester;
   totalScore: number;
@@ -304,6 +428,11 @@ export interface TopicStat {
   lastPracticedAt: number | null;
 }
 
+export interface TopicTimingEntry {
+  totalSeconds: number;
+  count: number;
+}
+
 export type MascotId = 'tho_bong' | 'cu_meo' | 'gau_nho';
 export type MascotMood = 'idle' | 'happy' | 'thinking' | 'encouraging' | 'celebrate';
 export type AccessoryId = 'none' | 'crown' | 'glasses' | 'bow' | 'cape';
@@ -319,6 +448,14 @@ export interface ParentSettings {
   dailyGoalQuestions: number;
   showTimerInPractice: boolean;
   reducedMotionOverride: boolean;
+  // Unified per-grade learning & exam settings (migrated from extraPrefs in v2)
+  highlightKeywords: boolean;
+  allowCarryOver10: boolean;
+  allowDivisibilityRules: boolean;
+  requireSimplifiedFraction: boolean;
+  maxMistakesExam: 3 | 5;
+  examMinutes: 15 | 20 | 30 | 40;
+  enableTimer: boolean;
 }
 
 export interface DailyMission {
@@ -344,9 +481,38 @@ export interface ProfileProgress {
   unlockedPapers: PaperThemeId[];
 }
 
-export interface AppState {
-  schemaVersion: 1;
+export interface GradeState {
+  grade: Grade;
   settings: ParentSettings;
+  progress: ProfileProgress;
+  dailyMission: DailyMission;
+  topicStats: Record<TopicId, TopicStat>;
+  topicTiming: Record<TopicId, TopicTimingEntry>;
+  mistakes: MistakeRecord[];
+  examHistory: MockExamResult[];
+  updatedAt: number;
+}
+
+export interface AppState {
+  schemaVersion: 2;
+  activeGrade: Grade;
+  byGrade: Record<Grade, GradeState>;
+  updatedAt: number;
+}
+
+/** Legacy v1 shape preserved strictly for lossless v1 -> v2 migration & JSON import */
+export interface AppStateV1 {
+  schemaVersion: 1;
+  settings: {
+    childName: string;
+    soundEnabled: boolean;
+    ttsEnabled: boolean;
+    defaultSemester: Semester;
+    defaultLevel: Level;
+    dailyGoalQuestions: number;
+    showTimerInPractice: boolean;
+    reducedMotionOverride: boolean;
+  };
   progress: ProfileProgress;
   dailyMission: DailyMission;
   topicStats: Record<TopicId, TopicStat>;

@@ -3,6 +3,7 @@ import confetti from 'canvas-confetti';
 import { ChevronRight, Gift, KeyRound, Sparkles } from 'lucide-react';
 import type { GameRoundOutcome, TreasureFillGameProps } from '../contracts';
 import type { Question } from '../types';
+import { evaluateAnswer } from '../utils/answerCheck';
 import { playClick, playCorrect, playGift, playRoundComplete, playWrong } from '../utils/sound';
 import { stopSpeech } from '../utils/tts';
 import { ExplanationModal } from '../components/ExplanationModal';
@@ -33,12 +34,15 @@ function triggerTreasureConfetti(): void {
 
 export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
   questions,
+  grade,
   level,
   mode,
+  requireSimplifiedFraction = true,
   ttsEnabled = true,
   onComplete,
   onMistake,
 }) => {
+  const effectiveGrade = grade ?? questions[0]?.grade ?? 1;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -125,8 +129,8 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
     const answer = rawAnswer.trim();
     if (!answer) return;
 
-    const correct =
-      answer.toLowerCase() === currentQuestion.correctAnswer.trim().toLowerCase();
+    const verdict = evaluateAnswer(currentQuestion, answer, requireSimplifiedFraction);
+    const correct = verdict === 'correct';
     const pts = correct ? (questionPoints[currentIndex] ?? 0) : 0;
     const nextScore = Math.min(100, score + pts);
     const nextKeys = correct ? keysCollected + 1 : keysCollected;
@@ -146,8 +150,12 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
       playCorrect();
     } else {
       playWrong();
-      mistakesRef.current.push({ question: currentQuestion, wrongAnswer: answer });
-      onMistake?.(currentQuestion, answer);
+      const taggedQuestion: Question =
+        verdict === 'needs_simplify'
+          ? { ...currentQuestion, trapTag: 'phan_so_chua_toi_gian' }
+          : currentQuestion;
+      mistakesRef.current.push({ question: taggedQuestion, wrongAnswer: answer });
+      onMistake?.(taggedQuestion, answer);
     }
 
     if (isExam) {
@@ -230,6 +238,9 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
       {/* Question Card with integrated NumberPad */}
       <QuestionCard
         question={currentQuestion}
+        grade={effectiveGrade}
+        mode={mode}
+        requireSimplifiedFraction={requireSimplifiedFraction}
         questionIndex={currentIndex}
         totalQuestions={questions.length}
         selectedAnswer={selectedAnswer}
@@ -247,7 +258,11 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border-2 border-success bg-success-soft px-4 py-3 animate-pop-in">
           <div className="flex items-center gap-2 font-display text-base sm:text-lg font-bold text-success-strong">
             <KeyRound className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>Chính xác! Bé vừa nhặt được thêm 1 chìa khóa vàng!</span>
+            <span>
+              {effectiveGrade === 4
+                ? 'Chuẩn xác! Thu thập thêm 1 chìa khóa mở rương!'
+                : 'Chính xác! Bé vừa nhặt được thêm 1 chìa khóa vàng!'}
+            </span>
           </div>
           <button
             type="button"
@@ -269,6 +284,7 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
       {!isExam && (
         <ExplanationModal
           open={showExplainModal}
+          grade={effectiveGrade}
           question={currentQuestion}
           userAnswer={selectedAnswer}
           isCorrect={false}

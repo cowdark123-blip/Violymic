@@ -63,35 +63,38 @@ function formatMMSS(totalSeconds: number): string {
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
-function buildRoundPayloads(config: MockExamConfig): RoundPayload[] {
+function buildRoundPayloads(
+  config: MockExamConfig,
+  opts: { allowCarryOver10: boolean; allowDivisibilityRules: boolean },
+): RoundPayload[] {
   const highlightKeywords = config.level === 'truong' || config.level === 'huyen';
+  const baseOpts = {
+    grade: config.grade,
+    semester: config.semester,
+    level: config.level,
+    allowCarryOver10: opts.allowCarryOver10,
+    allowDivisibilityRules: opts.allowDivisibilityRules,
+    highlightKeywords,
+  };
 
   return config.rounds.map((round) => {
     switch (round.gameType) {
       case 'matching':
         return {
           kind: 'matching',
-          data: generateMatchingSet({
-            semester: config.semester,
-            level: config.level,
-          }),
+          data: generateMatchingSet(baseOpts),
         };
       case 'sorting':
         return {
           kind: 'sorting',
-          data: generateSortingGrid({
-            semester: config.semester,
-            level: config.level,
-          }),
+          data: generateSortingGrid(baseOpts),
         };
       case 'treasure':
         return {
           kind: 'treasure',
           data: generateTreasureSet({
-            semester: config.semester,
-            level: config.level,
+            ...baseOpts,
             count: round.itemCount || 10,
-            highlightKeywords,
           }),
         };
       case 'adventure':
@@ -99,16 +102,12 @@ function buildRoundPayloads(config: MockExamConfig): RoundPayload[] {
         const questions =
           round.roundIndex === 3
             ? generateMixedFinalSet({
-                semester: config.semester,
-                level: config.level,
+                ...baseOpts,
                 count: round.itemCount || 10,
-                highlightKeywords,
               })
             : generateAdventureSet({
-                semester: config.semester,
-                level: config.level,
+                ...baseOpts,
                 count: round.itemCount || 10,
-                highlightKeywords,
               });
         return {
           kind: 'adventure',
@@ -135,7 +134,7 @@ function triggerExamFanfareConfetti(reducedMotionOverride: boolean): void {
 
 export const MockExamEngine: React.FC<MockExamEngineProps> = ({
   config,
-  appState,
+  gradeState,
   onRoundComplete,
   onExamComplete,
   onExit,
@@ -145,7 +144,7 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
   const [activeRoundIdx, setActiveRoundIdx] = useState(0);
   const [roundResults, setRoundResults] = useState<MockExamRoundResult[]>([]);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [hideCountdown, setHideCountdown] = useState(false);
+  const [hideCountdown, setHideCountdown] = useState(!gradeState.settings.enableTimer);
   const [confirmExit, setConfirmExit] = useState(false);
   const [showMistakeReview, setShowMistakeReview] = useState(false);
 
@@ -155,7 +154,11 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
   const elapsedRef = useRef(0);
 
   const payloads = useMemo(
-    () => buildRoundPayloads(config),
+    () =>
+      buildRoundPayloads(config, {
+        allowCarryOver10: gradeState.settings.allowCarryOver10,
+        allowDivisibilityRules: gradeState.settings.allowDivisibilityRules,
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [config, attemptKey],
   );
@@ -187,6 +190,7 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
 
       const examResult: MockExamResult = {
         id: `exam_${Date.now()}`,
+        grade: config.grade,
         level: config.level,
         semester: config.semester,
         totalScore,
@@ -203,10 +207,10 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
       setPhase('summary');
 
       playFanfare();
-      triggerExamFanfareConfetti(appState.settings.reducedMotionOverride);
+      triggerExamFanfareConfetti(gradeState.settings.reducedMotionOverride);
       onExamComplete(examResult);
     },
-    [appState.settings.reducedMotionOverride, config, onExamComplete],
+    [gradeState.settings.reducedMotionOverride, config, onExamComplete],
   );
 
   // Elapsed & countdown timer while actively playing
@@ -321,15 +325,15 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
             </div>
 
             <p className="font-display text-sm font-bold text-honey-strong">
-              GIẤY KHEN VIOLYMPIC TOÁN LỚP 1
+              GIẤY KHEN VIOLYMPIC TOÁN LỚP {config.grade}
             </p>
             <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-ink">
               {medalTitle}
             </h1>
             <p className="mt-1 text-base font-semibold text-ink-muted">
-              Chúc mừng bé{' '}
+              Chúc mừng{' '}
               <span className="font-bold text-ink">
-                {appState.settings.childName || 'Siêu Sao Nhí'}
+                {gradeState.settings.childName || 'Siêu Sao Nhí'}
               </span>{' '}
               đã hoàn thành vòng thi {LEVEL_LABELS[config.level].name} (
               {SEMESTER_LABELS[config.semester]})
@@ -339,8 +343,8 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
           {/* Mascot + Big Total Score */}
           <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-5 rounded-card border-2 border-line bg-paper p-5">
             <Mascot
-              mascotId={appState.progress.selectedMascot}
-              accessory={appState.progress.selectedAccessory}
+              mascotId={gradeState.progress.selectedMascot}
+              accessory={gradeState.progress.selectedAccessory}
               mood={totalScore >= 220 ? 'celebrate' : 'happy'}
               size="md"
             />
@@ -720,8 +724,8 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
         <section className="mx-auto max-w-xl rounded-[1.5rem] border-2 border-mint bg-surface-elevated p-6 sm:p-8 text-center shadow-card animate-pop-in">
           <div className="mb-4 flex justify-center">
             <Mascot
-              mascotId={appState.progress.selectedMascot}
-              accessory={appState.progress.selectedAccessory}
+              mascotId={gradeState.progress.selectedMascot}
+              accessory={gradeState.progress.selectedAccessory}
               mood="happy"
               size="md"
             />
@@ -731,7 +735,7 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
             Hoàn thành Bài {lastCompletedRound.roundIndex}
           </p>
           <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-ink">
-            Bé đạt {lastCompletedRound.score} / 100 điểm!
+            Đạt {lastCompletedRound.score} / 100 điểm!
           </h2>
           <p className="mt-1 font-num text-base text-ink-muted">
             Thời gian bài thi: {formatMMSS(lastCompletedRound.elapsedSeconds)}
@@ -781,11 +785,12 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
               <MatchingPairsGame
                 key={`r-${attemptKey}-${activeRoundIdx}`}
                 gameSet={currentPayload.data}
+                grade={config.grade}
                 level={config.level}
                 semester={config.semester}
                 mode="exam"
-                maxMistakes={3}
-                ttsEnabled={appState.settings.ttsEnabled}
+                maxMistakes={gradeState.settings.maxMistakesExam}
+                ttsEnabled={gradeState.settings.ttsEnabled}
                 onComplete={handleRoundFinished}
               />
             )}
@@ -794,11 +799,12 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
               <SortingGridGame
                 key={`r-${attemptKey}-${activeRoundIdx}`}
                 gameSet={currentPayload.data}
+                grade={config.grade}
                 level={config.level}
                 semester={config.semester}
                 mode="exam"
-                maxMistakes={3}
-                ttsEnabled={appState.settings.ttsEnabled}
+                maxMistakes={gradeState.settings.maxMistakesExam}
+                ttsEnabled={gradeState.settings.ttsEnabled}
                 onComplete={handleRoundFinished}
               />
             )}
@@ -807,11 +813,13 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
               <AdventureClimbGame
                 key={`r-${attemptKey}-${activeRoundIdx}`}
                 questions={currentPayload.data}
+                grade={config.grade}
                 level={config.level}
                 semester={config.semester}
                 mode="exam"
-                ttsEnabled={appState.settings.ttsEnabled}
-                mascotId={appState.progress.selectedMascot}
+                requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                ttsEnabled={gradeState.settings.ttsEnabled}
+                mascotId={gradeState.progress.selectedMascot}
                 onComplete={handleRoundFinished}
               />
             )}
@@ -820,10 +828,12 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
               <TreasureFillGame
                 key={`r-${attemptKey}-${activeRoundIdx}`}
                 questions={currentPayload.data}
+                grade={config.grade}
                 level={config.level}
                 semester={config.semester}
                 mode="exam"
-                ttsEnabled={appState.settings.ttsEnabled}
+                requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                ttsEnabled={gradeState.settings.ttsEnabled}
                 onComplete={handleRoundFinished}
               />
             )}

@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Coins, RotateCcw, Star, Trophy } from 'lucide-react';
-import { LEVEL_LABELS, SEMESTER_LABELS, type WorksheetConfig } from './contracts';
+import { AlertTriangle, ArrowLeft, Coins, RotateCcw, Star, Trophy } from 'lucide-react';
+import {
+  GRADE_LABELS,
+  LEVEL_LABELS,
+  SEMESTER_LABELS,
+  type GameRoundOutcome,
+  type WorksheetConfig,
+} from './contracts';
 import { BottomNav } from './components/BottomNav';
 import { Header } from './components/Header';
 import { Mascot } from './components/Mascot';
@@ -21,12 +27,14 @@ import type {
   AccessoryId,
   AppState,
   GameType,
+  Grade,
   Level,
   MascotId,
   MatchingGameSet,
   MockExamResult,
   NavTab,
   PaperThemeId,
+  ParentSettings,
   Question,
   Semester,
   SortingGameSet,
@@ -41,35 +49,32 @@ import {
 import {
   addCoinsAndStars,
   addExamResult,
+  getActiveGradeState,
   loadAppState,
   recordTopicAttempt,
+  recordTopicTiming,
   saveAppState,
   unlockAccessory,
   unlockPaperTheme,
   unlockSticker,
   updateDailyMissionAndStreak,
+  updateGradeState,
 } from './utils/storage';
 import { playClick, playRoundComplete, setSoundEnabled } from './utils/sound';
 import { setTtsEnabled, stopSpeech } from './utils/tts';
 import { ExamPage } from './pages/ExamPage';
-import {
-  fireGentleConfetti,
-  formatElapsedTime,
-  loadExtraPrefs,
-  saveExtraPrefs,
-  type ExtraPrefs,
-} from './pages/extraPrefs';
+import { fireGentleConfetti, formatElapsedTime } from './pages/extraPrefs';
 import { HomePage } from './pages/HomePage';
 import { MistakesPage } from './pages/MistakesPage';
 import { ParentPage } from './pages/ParentPage';
 import { PracticePage, type TargetedPracticeRequest } from './pages/PracticePage';
 import { StickersPage } from './pages/StickersPage';
-import type { GameRoundOutcome } from './contracts';
 
 type StandaloneGameSession =
   | {
       gameType: 'matching';
       title: string;
+      grade: Grade;
       data: MatchingGameSet;
       outcome: GameRoundOutcome | null;
       reward: { coins: number; stars: number } | null;
@@ -77,6 +82,7 @@ type StandaloneGameSession =
   | {
       gameType: 'sorting';
       title: string;
+      grade: Grade;
       data: SortingGameSet;
       outcome: GameRoundOutcome | null;
       reward: { coins: number; stars: number } | null;
@@ -84,6 +90,7 @@ type StandaloneGameSession =
   | {
       gameType: 'adventure';
       title: string;
+      grade: Grade;
       data: Question[];
       outcome: GameRoundOutcome | null;
       reward: { coins: number; stars: number } | null;
@@ -91,6 +98,7 @@ type StandaloneGameSession =
   | {
       gameType: 'treasure';
       title: string;
+      grade: Grade;
       data: Question[];
       outcome: GameRoundOutcome | null;
       reward: { coins: number; stars: number } | null;
@@ -98,9 +106,11 @@ type StandaloneGameSession =
 
 export function App() {
   const [appState, setAppState] = useState<AppState>(() => loadAppState());
-  const [extraPrefs, setExtraPrefs] = useState<ExtraPrefs>(() => loadExtraPrefs());
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [standaloneGame, setStandaloneGame] = useState<StandaloneGameSession | null>(null);
+  const [examInProgress, setExamInProgress] = useState(false);
+  const [practiceInProgress, setPracticeInProgress] = useState(false);
+  const [pendingGradeSwitch, setPendingGradeSwitch] = useState<Grade | null>(null);
   const [targetedRequest, setTargetedRequest] = useState<TargetedPracticeRequest | null>(
     null,
   );
@@ -109,23 +119,54 @@ export function App() {
     questions: Question[];
   } | null>(null);
 
-  useEffect(() => {
-    document.documentElement.dataset.paper = appState.progress.selectedPaper;
-    document.documentElement.dataset.reducedMotion = String(
-      appState.settings.reducedMotionOverride,
-    );
-    setSoundEnabled(appState.settings.soundEnabled);
-    setTtsEnabled(appState.settings.ttsEnabled);
-    saveAppState(appState);
-  }, [appState]);
+  const activeGrade = appState.activeGrade;
+  const gradeState = getActiveGradeState(appState);
 
   useEffect(() => {
-    saveExtraPrefs(extraPrefs);
-  }, [extraPrefs]);
+    document.documentElement.dataset.paper = gradeState.progress.selectedPaper;
+    document.documentElement.dataset.reducedMotion = String(
+      gradeState.settings.reducedMotionOverride,
+    );
+    document.title = `Chinh Phục ${GRADE_LABELS[activeGrade].appTitle}`;
+    setSoundEnabled(gradeState.settings.soundEnabled);
+    setTtsEnabled(gradeState.settings.ttsEnabled);
+    saveAppState(appState);
+  }, [appState, activeGrade, gradeState]);
 
   const dueMistakesCount = useMemo(
-    () => getDueMistakes(appState.mistakes).length,
-    [appState.mistakes],
+    () => getDueMistakes(gradeState.mistakes).length,
+    [gradeState.mistakes],
+  );
+
+  const inActiveSession = Boolean(
+    (standaloneGame && !standaloneGame.outcome) || examInProgress || practiceInProgress,
+  );
+
+  const applyGradeSwitch = useCallback((targetGrade: Grade) => {
+    stopSpeech();
+    setStandaloneGame(null);
+    setExamInProgress(false);
+    setPracticeInProgress(false);
+    setPendingGradeSwitch(null);
+    setAppState((prev) => ({
+      ...prev,
+      activeGrade: targetGrade,
+      updatedAt: Date.now(),
+    }));
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const handleRequestGradeChange = useCallback(
+    (targetGrade: Grade) => {
+      if (targetGrade === activeGrade) return;
+      if (inActiveSession) {
+        // Constraint #6: Protect in-progress Mock Exam / mini-game / practice session
+        setPendingGradeSwitch(targetGrade);
+        return;
+      }
+      applyGradeSwitch(targetGrade);
+    },
+    [activeGrade, inActiveSession, applyGradeSwitch],
   );
 
   const handleNavigate = useCallback((tab: NavTab) => {
@@ -135,58 +176,53 @@ export function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
+  const handleUpdateSettings = useCallback((patch: Partial<ParentSettings>) => {
+    setAppState((prev) =>
+      updateGradeState(prev, prev.activeGrade, (gs) => ({
+        ...gs,
+        settings: { ...gs.settings, ...patch },
+      })),
+    );
+  }, []);
+
   const handleToggleSound = useCallback(() => {
-    setAppState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        soundEnabled: !prev.settings.soundEnabled,
-      },
-    }));
+    setAppState((prev) =>
+      updateGradeState(prev, prev.activeGrade, (gs) => ({
+        ...gs,
+        settings: { ...gs.settings, soundEnabled: !gs.settings.soundEnabled },
+      })),
+    );
   }, []);
 
   const handleToggleTts = useCallback(() => {
-    setAppState((prev) => ({
-      ...prev,
-      settings: {
-        ...prev.settings,
-        ttsEnabled: !prev.settings.ttsEnabled,
-      },
-    }));
+    setAppState((prev) =>
+      updateGradeState(prev, prev.activeGrade, (gs) => ({
+        ...gs,
+        settings: { ...gs.settings, ttsEnabled: !gs.settings.ttsEnabled },
+      })),
+    );
   }, []);
 
-  const handleChangeSemester = useCallback((semester: Semester) => {
-    setAppState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, defaultSemester: semester },
-    }));
-  }, []);
+  const handleChangeSemester = useCallback(
+    (semester: Semester) => handleUpdateSettings({ defaultSemester: semester }),
+    [handleUpdateSettings],
+  );
 
-  const handleChangeLevel = useCallback((level: Level) => {
-    setAppState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, defaultLevel: level },
-    }));
-  }, []);
-
-  const handleUpdateSettings = useCallback((patch: Partial<AppState['settings']>) => {
-    setAppState((prev) => ({
-      ...prev,
-      settings: { ...prev.settings, ...patch },
-    }));
-  }, []);
-
-  const handleUpdateExtraPrefs = useCallback((patch: Partial<ExtraPrefs>) => {
-    setExtraPrefs((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const handleChangeLevel = useCallback(
+    (level: Level) => handleUpdateSettings({ defaultLevel: level }),
+    [handleUpdateSettings],
+  );
 
   const launchStandaloneMiniGame = useCallback(
     (gameType: GameType) => {
       const options = {
-        semester: appState.settings.defaultSemester,
-        level: appState.settings.defaultLevel,
-        allowCarryOver10: extraPrefs.allowCarryOver10,
-        highlightKeywords: extraPrefs.highlightKeywords,
+        grade: activeGrade,
+        semester: gradeState.settings.defaultSemester,
+        level: gradeState.settings.defaultLevel,
+        allowCarryOver10: gradeState.settings.allowCarryOver10,
+        allowDivisibilityRules: gradeState.settings.allowDivisibilityRules,
+        requireSimplifiedFraction: gradeState.settings.requireSimplifiedFraction,
+        highlightKeywords: gradeState.settings.highlightKeywords,
       };
 
       stopSpeech();
@@ -196,6 +232,7 @@ export function App() {
         setStandaloneGame({
           gameType: 'matching',
           title: 'Cặp Bằng Nhau',
+          grade: activeGrade,
           data: generateMatchingSet(options),
           outcome: null,
           reward: null,
@@ -204,6 +241,7 @@ export function App() {
         setStandaloneGame({
           gameType: 'sorting',
           title: 'Sắp Xếp Tăng/Giảm Dần',
+          grade: activeGrade,
           data: generateSortingGrid(options),
           outcome: null,
           reward: null,
@@ -212,6 +250,7 @@ export function App() {
         setStandaloneGame({
           gameType: 'adventure',
           title: 'Vượt Chướng Ngại Vật',
+          grade: activeGrade,
           data: generateAdventureSet(options),
           outcome: null,
           reward: null,
@@ -220,25 +259,28 @@ export function App() {
         setStandaloneGame({
           gameType: 'treasure',
           title: 'Đi Tìm Kho Báu',
+          grade: activeGrade,
           data: generateTreasureSet(options),
           outcome: null,
           reward: null,
         });
       }
     },
-    [appState.settings.defaultSemester, appState.settings.defaultLevel, extraPrefs],
+    [activeGrade, gradeState.settings],
   );
 
   const handleStandaloneMistake = useCallback(
     (gameType: GameType, question: Question, wrongAnswer: string) => {
-      setAppState((prev) => ({
-        ...prev,
-        mistakes: upsertMistake(prev.mistakes, {
-          question,
-          source: gameType,
-          wrongAnswer,
-        }),
-      }));
+      setAppState((prev) =>
+        updateGradeState(prev, prev.activeGrade, (gs) => ({
+          ...gs,
+          mistakes: upsertMistake(gs.mistakes, {
+            question: { ...question, grade: question.grade ?? prev.activeGrade },
+            source: gameType,
+            wrongAnswer,
+          }),
+        })),
+      );
     },
     [],
   );
@@ -248,31 +290,38 @@ export function App() {
       const reward = calculatePracticeReward({
         correctCount: outcome.correctCount,
         totalCount: Math.max(1, outcome.totalCount),
-        level: appState.settings.defaultLevel,
+        level: gradeState.settings.defaultLevel,
       });
 
       playRoundComplete();
       if (outcome.score >= 70) {
-        fireGentleConfetti(appState.settings.reducedMotionOverride);
+        fireGentleConfetti(gradeState.settings.reducedMotionOverride);
       }
 
       setAppState((prev) => {
-        let next = addCoinsAndStars(prev, reward.coins, reward.stars);
-        next = updateDailyMissionAndStreak(next, Math.max(1, outcome.totalCount));
-        let nextMistakes = next.mistakes;
-        for (const m of outcome.mistakes) {
-          nextMistakes = upsertMistake(nextMistakes, {
-            question: m.question,
-            source: gameType,
-            wrongAnswer: m.wrongAnswer,
-          });
-        }
-        return { ...next, mistakes: nextMistakes };
+        let next = addCoinsAndStars(prev, reward.coins, reward.stars, prev.activeGrade);
+        next = updateDailyMissionAndStreak(
+          next,
+          Math.max(1, outcome.totalCount),
+          Date.now(),
+          prev.activeGrade,
+        );
+        return updateGradeState(next, prev.activeGrade, (gs) => {
+          let nextMistakes = gs.mistakes;
+          for (const m of outcome.mistakes) {
+            nextMistakes = upsertMistake(nextMistakes, {
+              question: { ...m.question, grade: m.question.grade ?? prev.activeGrade },
+              source: gameType,
+              wrongAnswer: m.wrongAnswer,
+            });
+          }
+          return { ...gs, mistakes: nextMistakes };
+        });
       });
 
       setStandaloneGame((prev) => (prev ? { ...prev, outcome, reward } : null));
     },
-    [appState.settings.defaultLevel, appState.settings.reducedMotionOverride],
+    [gradeState.settings.defaultLevel, gradeState.settings.reducedMotionOverride],
   );
 
   const handlePracticeAttempt = useCallback(
@@ -284,32 +333,20 @@ export function App() {
       comboStreak: number,
     ) => {
       setAppState((prev) => {
-        let next = recordTopicAttempt(prev, question.topic, isCorrect, comboStreak);
+        const g = question.grade ?? prev.activeGrade;
+        let next = recordTopicAttempt(prev, question.topic, isCorrect, comboStreak, Date.now(), g);
+        next = recordTopicTiming(next, question.topic, elapsedSeconds, g);
         if (!isCorrect) {
-          next = {
-            ...next,
-            mistakes: upsertMistake(next.mistakes, {
-              question,
+          next = updateGradeState(next, g, (gs) => ({
+            ...gs,
+            mistakes: upsertMistake(gs.mistakes, {
+              question: { ...question, grade: g },
               source: 'practice',
               wrongAnswer,
             }),
-          };
+          }));
         }
         return next;
-      });
-
-      setExtraPrefs((prev) => {
-        const prevTopic = prev.topicTiming[question.topic];
-        return {
-          ...prev,
-          topicTiming: {
-            ...prev.topicTiming,
-            [question.topic]: {
-              totalSeconds: prevTopic.totalSeconds + Math.max(1, elapsedSeconds),
-              count: prevTopic.count + 1,
-            },
-          },
-        };
       });
     },
     [],
@@ -323,8 +360,13 @@ export function App() {
       stars: number;
     }) => {
       setAppState((prev) => {
-        let next = addCoinsAndStars(prev, summary.coins, summary.stars);
-        next = updateDailyMissionAndStreak(next, summary.totalCount);
+        let next = addCoinsAndStars(prev, summary.coins, summary.stars, prev.activeGrade);
+        next = updateDailyMissionAndStreak(
+          next,
+          summary.totalCount,
+          Date.now(),
+          prev.activeGrade,
+        );
         return next;
       });
     },
@@ -339,8 +381,9 @@ export function App() {
     });
 
     setAppState((prev) => {
-      let next = addExamResult(prev, result);
-      next = addCoinsAndStars(next, reward.coins, reward.stars);
+      const g = result.grade ?? prev.activeGrade;
+      let next = addExamResult(prev, result, g);
+      next = addCoinsAndStars(next, reward.coins, reward.stars, g);
 
       const totalQuestionsInExam = result.rounds.reduce(
         (sum, r) => sum + Math.max(1, r.totalCount),
@@ -348,23 +391,23 @@ export function App() {
       );
       next = updateDailyMissionAndStreak(
         next,
-        Math.max(next.settings.dailyGoalQuestions, totalQuestionsInExam),
+        Math.max(next.byGrade[g].settings.dailyGoalQuestions, totalQuestionsInExam),
+        Date.now(),
+        g,
       );
 
-      // Update topic stats & persist all exam mistakes
-      let nextMistakes = next.mistakes;
       for (const round of result.rounds) {
-        const roundMistakeIds = new Set<string>();
         for (const m of round.mistakes) {
-          roundMistakeIds.add(m.question.id);
-          next = recordTopicAttempt(next, m.question.topic, false, 0);
-          nextMistakes = upsertMistake(nextMistakes, {
-            question: m.question,
-            source: 'mock_exam',
-            wrongAnswer: m.wrongAnswer,
-          });
+          next = recordTopicAttempt(next, m.question.topic, false, 0, Date.now(), g);
+          next = updateGradeState(next, g, (gs) => ({
+            ...gs,
+            mistakes: upsertMistake(gs.mistakes, {
+              question: { ...m.question, grade: g },
+              source: 'mock_exam',
+              wrongAnswer: m.wrongAnswer,
+            }),
+          }));
         }
-        // Approximate topic credit for correct answers across the round
         const defaultTopic: TopicId =
           round.gameType === 'matching'
             ? 2
@@ -375,25 +418,26 @@ export function App() {
                 : 1;
         const creditCount = Math.max(0, round.correctCount);
         for (let i = 0; i < creditCount; i += 1) {
-          next = recordTopicAttempt(next, defaultTopic, true, 1);
+          next = recordTopicAttempt(next, defaultTopic, true, 1, Date.now(), g);
         }
       }
 
-      return { ...next, mistakes: nextMistakes };
+      return next;
     });
   }, []);
 
   const handleReviewAnswer = useCallback(
     (mistakeId: string, isCorrect: boolean, wrongAnswer: string) => {
       setAppState((prev) => {
-        let next: AppState = {
-          ...prev,
-          mistakes: recordMistakeReview(prev.mistakes, mistakeId, isCorrect, wrongAnswer),
-        };
+        const g = prev.activeGrade;
+        let next = updateGradeState(prev, g, (gs) => ({
+          ...gs,
+          mistakes: recordMistakeReview(gs.mistakes, mistakeId, isCorrect, wrongAnswer),
+        }));
         if (isCorrect) {
-          next = addCoinsAndStars(next, 2, 0);
+          next = addCoinsAndStars(next, 2, 0, g);
         }
-        next = updateDailyMissionAndStreak(next, 1);
+        next = updateDailyMissionAndStreak(next, 1, Date.now(), g);
         return next;
       });
     },
@@ -401,26 +445,29 @@ export function App() {
   );
 
   const handleUnlockSticker = useCallback((stickerId: string, priceCoins: number) => {
-    setAppState((prev) => unlockSticker(prev, stickerId, priceCoins));
+    setAppState((prev) => unlockSticker(prev, stickerId, priceCoins, prev.activeGrade));
   }, []);
 
   const handleSelectMascot = useCallback((mascotId: MascotId) => {
-    setAppState((prev) => ({
-      ...prev,
-      progress: { ...prev.progress, selectedMascot: mascotId },
-    }));
+    setAppState((prev) =>
+      updateGradeState(prev, prev.activeGrade, (gs) => ({
+        ...gs,
+        progress: { ...gs.progress, selectedMascot: mascotId },
+      })),
+    );
   }, []);
 
   const handleUnlockOrSelectAccessory = useCallback(
     (accessoryId: AccessoryId, priceCoins: number) => {
       setAppState((prev) => {
-        if (prev.progress.unlockedAccessories.includes(accessoryId)) {
-          return {
-            ...prev,
-            progress: { ...prev.progress, selectedAccessory: accessoryId },
-          };
+        const gs = prev.byGrade[prev.activeGrade];
+        if (gs.progress.unlockedAccessories.includes(accessoryId)) {
+          return updateGradeState(prev, prev.activeGrade, (curr) => ({
+            ...curr,
+            progress: { ...curr.progress, selectedAccessory: accessoryId },
+          }));
         }
-        return unlockAccessory(prev, accessoryId, priceCoins);
+        return unlockAccessory(prev, accessoryId, priceCoins, prev.activeGrade);
       });
     },
     [],
@@ -429,13 +476,14 @@ export function App() {
   const handleUnlockOrSelectPaper = useCallback(
     (paperId: PaperThemeId, priceCoins: number) => {
       setAppState((prev) => {
-        if (prev.progress.unlockedPapers.includes(paperId)) {
-          return {
-            ...prev,
-            progress: { ...prev.progress, selectedPaper: paperId },
-          };
+        const gs = prev.byGrade[prev.activeGrade];
+        if (gs.progress.unlockedPapers.includes(paperId)) {
+          return updateGradeState(prev, prev.activeGrade, (curr) => ({
+            ...curr,
+            progress: { ...curr.progress, selectedPaper: paperId },
+          }));
         }
-        return unlockPaperTheme(prev, paperId, priceCoins);
+        return unlockPaperTheme(prev, paperId, priceCoins, prev.activeGrade);
       });
     },
     [],
@@ -465,13 +513,75 @@ export function App() {
     <div className="min-h-screen bg-paper text-ink">
       <div className="no-print">
         <Header
-          appState={appState}
+          gradeState={gradeState}
+          activeGrade={activeGrade}
           activeTab={activeTab}
+          inActiveSession={inActiveSession}
+          onChangeGrade={handleRequestGradeChange}
           onNavigate={handleNavigate}
           onToggleSound={handleToggleSound}
           onToggleTts={handleToggleTts}
         />
       </div>
+
+      {/* Constraint #6: Grade Switch Protection Confirmation Modal */}
+      {pendingGradeSwitch !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-4"
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="grade-switch-confirm-title"
+            className="w-full max-w-md rounded-card border-2 border-peach-strong bg-paper p-6 shadow-floating animate-pop-in"
+          >
+            <div className="flex items-start gap-3">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-peach-soft text-peach-strong">
+                <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <div>
+                <h2
+                  id="grade-switch-confirm-title"
+                  className="font-display text-xl font-bold text-ink"
+                >
+                  Đang làm dở bài!
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
+                  Chuyển sang{' '}
+                  <strong className="text-ink">
+                    {GRADE_LABELS[pendingGradeSwitch].name}
+                  </strong>{' '}
+                  ngay lúc này sẽ thoát khỏi bài đang làm dở. Bạn có muốn chuyển không?
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 flex flex-wrap justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  setPendingGradeSwitch(null);
+                }}
+                className="min-h-[48px] rounded-card border-2 border-line-strong bg-surface-elevated px-5 py-2 font-display text-sm font-bold text-ink hover:bg-surface"
+              >
+                Tiếp tục làm bài
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  applyGradeSwitch(pendingGradeSwitch);
+                }}
+                className="min-h-[48px] rounded-card border-2 border-peach-strong bg-peach px-5 py-2 font-display text-sm font-bold text-on-accent shadow-btn"
+              >
+                Chuyển sang {GRADE_LABELS[pendingGradeSwitch].name}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="min-h-[calc(100vh-4rem)]">
         {/* Standalone Mini-Game Mode launched from HomePage */}
@@ -495,11 +605,20 @@ export function App() {
                 <span className="font-display text-base font-bold text-ink">
                   {standaloneGame.title}
                 </span>
+                <span
+                  className={`rounded-pill px-2.5 py-0.5 text-xs font-bold ${
+                    standaloneGame.grade === 4
+                      ? 'bg-sky-soft text-sky-strong'
+                      : 'bg-mint-soft text-mint-strong'
+                  }`}
+                >
+                  {GRADE_LABELS[standaloneGame.grade].name}
+                </span>
                 <span className="rounded-pill bg-mint-soft px-2.5 py-0.5 text-xs font-bold text-mint-strong">
-                  {LEVEL_LABELS[appState.settings.defaultLevel].name}
+                  {LEVEL_LABELS[gradeState.settings.defaultLevel].name}
                 </span>
                 <span className="rounded-pill bg-surface px-2.5 py-0.5 text-xs font-semibold text-ink-muted">
-                  {SEMESTER_LABELS[appState.settings.defaultSemester]}
+                  {SEMESTER_LABELS[gradeState.settings.defaultSemester]}
                 </span>
               </div>
             </div>
@@ -508,8 +627,8 @@ export function App() {
               <section className="rounded-card border-2 border-mint-strong bg-surface-elevated p-6 text-center shadow-card sm:p-8">
                 <div className="flex justify-center">
                   <Mascot
-                    mascotId={appState.progress.selectedMascot}
-                    accessory={appState.progress.selectedAccessory}
+                    mascotId={gradeState.progress.selectedMascot}
+                    accessory={gradeState.progress.selectedAccessory}
                     mood={standaloneGame.outcome.score >= 70 ? 'celebrate' : 'encouraging'}
                     size="lg"
                   />
@@ -585,41 +704,47 @@ export function App() {
             ) : standaloneGame.gameType === 'matching' ? (
               <MatchingPairsGame
                 gameSet={standaloneGame.data}
-                level={appState.settings.defaultLevel}
-                semester={appState.settings.defaultSemester}
+                grade={standaloneGame.grade}
+                level={gradeState.settings.defaultLevel}
+                semester={gradeState.settings.defaultSemester}
                 mode="practice"
-                ttsEnabled={appState.settings.ttsEnabled}
+                ttsEnabled={gradeState.settings.ttsEnabled}
                 onMistake={(q, wrong) => handleStandaloneMistake('matching', q, wrong)}
                 onComplete={(outcome) => handleStandaloneComplete('matching', outcome)}
               />
             ) : standaloneGame.gameType === 'sorting' ? (
               <SortingGridGame
                 gameSet={standaloneGame.data}
-                level={appState.settings.defaultLevel}
-                semester={appState.settings.defaultSemester}
+                grade={standaloneGame.grade}
+                level={gradeState.settings.defaultLevel}
+                semester={gradeState.settings.defaultSemester}
                 mode="practice"
-                ttsEnabled={appState.settings.ttsEnabled}
+                ttsEnabled={gradeState.settings.ttsEnabled}
                 onMistake={(q, wrong) => handleStandaloneMistake('sorting', q, wrong)}
                 onComplete={(outcome) => handleStandaloneComplete('sorting', outcome)}
               />
             ) : standaloneGame.gameType === 'adventure' ? (
               <AdventureClimbGame
                 questions={standaloneGame.data}
-                level={appState.settings.defaultLevel}
-                semester={appState.settings.defaultSemester}
+                grade={standaloneGame.grade}
+                level={gradeState.settings.defaultLevel}
+                semester={gradeState.settings.defaultSemester}
                 mode="practice"
-                ttsEnabled={appState.settings.ttsEnabled}
-                mascotId={appState.progress.selectedMascot}
+                requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                ttsEnabled={gradeState.settings.ttsEnabled}
+                mascotId={gradeState.progress.selectedMascot}
                 onMistake={(q, wrong) => handleStandaloneMistake('adventure', q, wrong)}
                 onComplete={(outcome) => handleStandaloneComplete('adventure', outcome)}
               />
             ) : (
               <TreasureFillGame
                 questions={standaloneGame.data}
-                level={appState.settings.defaultLevel}
-                semester={appState.settings.defaultSemester}
+                grade={standaloneGame.grade}
+                level={gradeState.settings.defaultLevel}
+                semester={gradeState.settings.defaultSemester}
                 mode="practice"
-                ttsEnabled={appState.settings.ttsEnabled}
+                requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                ttsEnabled={gradeState.settings.ttsEnabled}
                 onMistake={(q, wrong) => handleStandaloneMistake('treasure', q, wrong)}
                 onComplete={(outcome) => handleStandaloneComplete('treasure', outcome)}
               />
@@ -627,8 +752,10 @@ export function App() {
           </div>
         ) : activeTab === 'home' ? (
           <HomePage
-            appState={appState}
+            gradeState={gradeState}
+            activeGrade={activeGrade}
             dueMistakesCount={dueMistakesCount}
+            onChangeGrade={handleRequestGradeChange}
             onChangeSemester={handleChangeSemester}
             onChangeLevel={handleChangeLevel}
             onStartMockExam={() => handleNavigate('exam')}
@@ -638,35 +765,36 @@ export function App() {
           />
         ) : activeTab === 'practice' ? (
           <PracticePage
-            appState={appState}
-            allowCarryOver10={extraPrefs.allowCarryOver10}
-            highlightKeywords={extraPrefs.highlightKeywords}
+            gradeState={gradeState}
+            activeGrade={activeGrade}
             targetedRequest={targetedRequest}
             onConsumeTargetedRequest={() => setTargetedRequest(null)}
+            onPracticeActiveChange={setPracticeInProgress}
             onRecordAttempt={handlePracticeAttempt}
             onSessionComplete={handlePracticeSessionComplete}
             onToggleTts={handleToggleTts}
           />
         ) : activeTab === 'exam' ? (
           <ExamPage
-            appState={appState}
-            defaultExamMinutes={extraPrefs.examMinutes}
+            gradeState={gradeState}
+            activeGrade={activeGrade}
             onChangeSemester={handleChangeSemester}
             onChangeLevel={handleChangeLevel}
-            onChangeExamMinutes={(mins) => handleUpdateExtraPrefs({ examMinutes: mins })}
+            onChangeExamMinutes={(mins) => handleUpdateSettings({ examMinutes: mins })}
+            onExamActiveChange={setExamInProgress}
             onExamComplete={handleExamComplete}
             onExitToHome={() => handleNavigate('home')}
           />
         ) : activeTab === 'mistakes' ? (
           <MistakesPage
-            appState={appState}
-            highlightKeywords={extraPrefs.highlightKeywords}
+            gradeState={gradeState}
+            activeGrade={activeGrade}
             onReviewAnswer={handleReviewAnswer}
             onGoPractice={() => handleNavigate('practice')}
           />
         ) : activeTab === 'rewards' ? (
           <StickersPage
-            appState={appState}
+            gradeState={gradeState}
             onUnlockSticker={handleUnlockSticker}
             onSelectMascot={handleSelectMascot}
             onUnlockOrSelectAccessory={handleUnlockOrSelectAccessory}
@@ -675,14 +803,11 @@ export function App() {
         ) : (
           <ParentPage
             appState={appState}
-            extraPrefs={extraPrefs}
+            gradeState={gradeState}
+            activeGrade={activeGrade}
             onUpdateSettings={handleUpdateSettings}
-            onUpdateExtraPrefs={handleUpdateExtraPrefs}
             onReplaceAppState={setAppState}
-            onResetAll={(freshState, freshPrefs) => {
-              setAppState(freshState);
-              setExtraPrefs(freshPrefs);
-            }}
+            onResetAll={(freshState) => setAppState(freshState)}
             onLaunchTargetedPractice={handleLaunchTargetedPractice}
             onOpenPrintWorksheet={(config, questions) =>
               setPrintPayload({ config, questions })

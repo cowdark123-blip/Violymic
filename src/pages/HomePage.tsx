@@ -14,16 +14,18 @@ import {
   Target,
   Trophy,
 } from 'lucide-react';
-import { LEVEL_LABELS, SEMESTER_LABELS } from '../contracts';
+import { GRADE_LABELS, LEVEL_LABELS, SEMESTER_LABELS } from '../contracts';
 import { Mascot } from '../components/Mascot';
-import type { AppState, GameType, Level, Semester } from '../types';
+import type { GameType, Grade, GradeState, Level, Semester } from '../types';
 import { MASCOTS } from '../utils/gamification';
 import { playClick } from '../utils/sound';
 import { formatElapsedTime, formatVietnameseDate } from './extraPrefs';
 
 export interface HomePageProps {
-  appState: AppState;
+  gradeState: GradeState;
+  activeGrade: Grade;
   dueMistakesCount: number;
+  onChangeGrade: (grade: Grade) => void;
   onChangeSemester: (semester: Semester) => void;
   onChangeLevel: (level: Level) => void;
   onStartMockExam: () => void;
@@ -32,11 +34,18 @@ export interface HomePageProps {
   onOpenMistakes: () => void;
 }
 
-const SEMESTERS: Array<{ id: Semester; subtitle: string }> = [
-  { id: 'hk1', subtitle: 'Phạm vi 0 đến 10 và hình phẳng' },
-  { id: 'hk2', subtitle: 'Phạm vi 20 đến 100, thước và giờ' },
-  { id: 'all', subtitle: 'Tổng hợp toàn bộ Toán lớp 1' },
-];
+const SEMESTERS_BY_GRADE: Record<Grade, Array<{ id: Semester; subtitle: string }>> = {
+  1: [
+    { id: 'hk1', subtitle: 'Phạm vi 0 đến 10 và hình phẳng' },
+    { id: 'hk2', subtitle: 'Phạm vi 20 đến 100, thước và giờ' },
+    { id: 'all', subtitle: 'Tổng hợp toàn bộ Toán lớp 1' },
+  ],
+  4: [
+    { id: 'hk1', subtitle: 'Lớp triệu, góc, Tổng–Hiệu, TBC, biểu đồ' },
+    { id: 'hk2', subtitle: 'Phân số, diện tích hình ghép, quy luật' },
+    { id: 'all', subtitle: 'Tổng hợp toàn bộ Toán lớp 4' },
+  ],
+};
 
 const LEVELS: Level[] = ['truong', 'huyen', 'tinh', 'quoc_gia'];
 
@@ -100,8 +109,10 @@ const MINI_GAMES: MiniGameCardSpec[] = [
 ];
 
 export function HomePage({
-  appState,
+  gradeState,
+  activeGrade,
   dueMistakesCount,
+  onChangeGrade,
   onChangeSemester,
   onChangeLevel,
   onStartMockExam,
@@ -109,7 +120,9 @@ export function HomePage({
   onOpenPractice,
   onOpenMistakes,
 }: HomePageProps) {
-  const { settings, progress, dailyMission, examHistory } = appState;
+  const { settings, progress, dailyMission, examHistory } = gradeState;
+  const isGrade4 = activeGrade === 4;
+  const semesters = SEMESTERS_BY_GRADE[activeGrade];
   const activeMascot =
     MASCOTS.find((m) => m.id === progress.selectedMascot) ?? MASCOTS[0];
 
@@ -123,14 +136,63 @@ export function HomePage({
       : 0;
   const missionDone = dailyMission.questionsCompleted >= dailyMission.goalQuestions;
 
-  const speechText = missionDone
-    ? `Hoan hô ${settings.childName}! Bé đã hoàn thành mục tiêu hôm nay rồi, thử sức thi thử nhé!`
-    : dueMistakesCount > 0
-      ? `Chào ${settings.childName}! Có ${dueMistakesCount} câu dễ nhầm đang chờ bé ôn lại cho thật vững đó.`
-      : activeMascot.greeting;
+  const speechText = isGrade4
+    ? missionDone
+      ? `Tuyệt vời ${settings.childName}! Mục tiêu hôm nay đã hoàn tất, hãy thử sức bài Thi Thử 300 điểm!`
+      : dueMistakesCount > 0
+        ? `Chào ${settings.childName}! Có ${dueMistakesCount} câu dễ nhầm đang chờ ôn lại để giữ vững phong độ.`
+        : 'Sẵn sàng chinh phục lớp triệu, phân số, góc và các dạng bẫy Violympic Toán 4!'
+    : missionDone
+      ? `Hoan hô ${settings.childName}! Bé đã hoàn thành mục tiêu hôm nay rồi, thử sức thi thử nhé!`
+      : dueMistakesCount > 0
+        ? `Chào ${settings.childName}! Có ${dueMistakesCount} câu dễ nhầm đang chờ bé ôn lại cho thật vững đó.`
+        : activeMascot.greeting;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 pb-28 pt-6 md:pb-12">
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-7 px-4 pb-28 pt-5 md:pb-12">
+      {/* Prominent Grade Switcher Bar (Always visible on 390px Mobile, Tablet, Desktop) */}
+      <section
+        aria-label="Chọn khối lớp học"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-card border-2 border-line bg-surface-elevated px-4 py-3 shadow-card"
+      >
+        <div className="min-w-0">
+          <p className="font-display text-sm font-bold text-ink">
+            Chương trình Violympic đang luyện
+          </p>
+          <p className="text-xs text-ink-muted">{GRADE_LABELS[activeGrade].tagline}</p>
+        </div>
+        <div
+          role="group"
+          aria-label="Chuyển đổi Lớp 1 và Lớp 4"
+          className="inline-flex shrink-0 items-center rounded-pill border-2 border-line-strong bg-surface p-1"
+        >
+          {([1, 4] as Grade[]).map((g) => {
+            const active = activeGrade === g;
+            return (
+              <button
+                key={g}
+                type="button"
+                onClick={() => {
+                  if (g === activeGrade) return;
+                  playClick();
+                  onChangeGrade(g);
+                }}
+                aria-pressed={active}
+                className={`min-h-[42px] rounded-pill px-4 py-1.5 font-display text-sm font-bold whitespace-nowrap transition-tactile ${
+                  active
+                    ? g === 4
+                      ? 'bg-sky text-on-accent shadow-card'
+                      : 'bg-mint text-on-accent shadow-card'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                {GRADE_LABELS[g].name}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Hero Greeting + Mascot + Daily Mission Strip */}
       <section className="rounded-card border-2 border-line bg-surface-elevated p-5 shadow-card sm:p-7">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
@@ -143,9 +205,19 @@ export function HomePage({
               className="shrink-0"
             />
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 rounded-pill bg-mint-soft px-3 py-1 text-sm font-semibold text-mint-strong">
+              <div
+                className={`inline-flex items-center gap-2 rounded-pill px-3 py-1 text-sm font-semibold ${
+                  isGrade4
+                    ? 'bg-sky-soft text-sky-strong'
+                    : 'bg-mint-soft text-mint-strong'
+                }`}
+              >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                <span>Chào mừng bé đến với phòng luyện Toán 1</span>
+                <span>
+                  {isGrade4
+                    ? 'Phòng luyện thi Violympic Toán 4'
+                    : 'Chào mừng bé đến với phòng luyện Toán 1'}
+                </span>
               </div>
               <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">
                 Xin chào {settings.childName}!
@@ -271,7 +343,7 @@ export function HomePage({
             </h2>
           </div>
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:grid-cols-1">
-            {SEMESTERS.map((sem) => {
+            {semesters.map((sem) => {
               const active = settings.defaultSemester === sem.id;
               return (
                 <button

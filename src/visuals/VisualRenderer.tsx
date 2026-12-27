@@ -2,11 +2,16 @@ import React from 'react';
 import type { VisualRendererProps } from '../contracts';
 import { AnalogClockVisual } from './AnalogClockVisual';
 import { BalanceScaleVisual } from './BalanceScaleVisual';
+import { BarChartVisual } from './BarChartVisual';
 import { CountingVisual } from './CountingVisual';
+import { FractionVisual } from './FractionVisual';
 import { GeometryCountingVisual } from './GeometryCountingVisual';
 import { NumberLineVisual } from './NumberLineVisual';
+import { ParallelPerpVisual } from './ParallelPerpVisual';
 import { PatternVisual } from './PatternVisual';
+import { ProtractorAngleVisual } from './ProtractorAngleVisual';
 import { PyramidVisual } from './PyramidVisual';
+import { RectCompositeVisual } from './RectCompositeVisual';
 import { RulerVisual } from './RulerVisual';
 import { StackedCubes3DVisual } from './StackedCubes3DVisual';
 
@@ -17,6 +22,7 @@ export const VisualRenderer: React.FC<VisualRendererProps> = ({
   showAnswer = false,
   compact = false,
   explainMode = false,
+  printMode = false,
 }) => {
   switch (payload.kind) {
     case 'counting':
@@ -100,6 +106,71 @@ export const VisualRenderer: React.FC<VisualRendererProps> = ({
           showAnswer={showAnswer}
           explainMode={explainMode}
           compact={compact}
+          className={className}
+        />
+      );
+
+    case 'fraction_model':
+      return (
+        <FractionVisual
+          payload={payload}
+          interactive={interactive}
+          explainMode={explainMode}
+          showAnswer={showAnswer}
+          compact={compact}
+          printMode={printMode}
+          className={className}
+        />
+      );
+
+    case 'protractor_angle':
+      return (
+        <ProtractorAngleVisual
+          payload={payload}
+          interactive={interactive}
+          explainMode={explainMode}
+          showAnswer={showAnswer}
+          compact={compact}
+          printMode={printMode}
+          className={className}
+        />
+      );
+
+    case 'bar_chart':
+      return (
+        <BarChartVisual
+          payload={payload}
+          interactive={interactive}
+          explainMode={explainMode}
+          showAnswer={showAnswer}
+          compact={compact}
+          printMode={printMode}
+          className={className}
+        />
+      );
+
+    case 'rect_composite':
+      return (
+        <RectCompositeVisual
+          payload={payload}
+          interactive={interactive}
+          explainMode={explainMode}
+          showAnswer={showAnswer}
+          compact={compact}
+          printMode={printMode}
+          className={className}
+        />
+      );
+
+    case 'parallel_perp':
+      return (
+        <ParallelPerpVisual
+          payload={payload}
+          interactive={interactive}
+          explainMode={explainMode}
+          showAnswer={showAnswer}
+          compact={compact}
+          printMode={printMode}
           className={className}
         />
       );

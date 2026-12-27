@@ -16,6 +16,7 @@ export const PrintView: React.FC<PrintViewProps> = ({
   questions,
   onClose,
 }) => {
+  const grade = config.grade ?? 1;
   const maxPoints = questions.length * 10;
 
   const handlePrint = () => {
@@ -60,7 +61,10 @@ export const PrintView: React.FC<PrintViewProps> = ({
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h1 className="font-display text-2xl font-bold text-ink">
-                {config.title || 'PHIẾU LUYỆN TẬP VIOLYMPIC TOÁN LỚP 1'}
+                {config.title ||
+                  (grade === 4
+                    ? 'PHIẾU LUYỆN TẬP VIOLYMPIC TOÁN LỚP 4'
+                    : 'PHIẾU LUYỆN TẬP VIOLYMPIC TOÁN LỚP 1')}
               </h1>
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-muted">
                 <span className="rounded-pill border border-line bg-surface px-3 py-0.5">
@@ -85,7 +89,9 @@ export const PrintView: React.FC<PrintViewProps> = ({
 
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm sm:text-base text-ink">
             <div className="flex items-baseline gap-2">
-              <span className="font-bold whitespace-nowrap">Họ và tên bé:</span>
+              <span className="font-bold whitespace-nowrap">
+                {grade === 4 ? 'Họ và tên học sinh:' : 'Họ và tên bé:'}
+              </span>
               <span className="flex-1 border-b border-dashed border-line-strong pb-0.5 font-semibold">
                 {config.studentName || ''}
               </span>
@@ -117,7 +123,7 @@ export const PrintView: React.FC<PrintViewProps> = ({
 
                   {config.includeVisuals && question.visualPayload && (
                     <div className="rounded-card border border-line bg-paper p-2.5">
-                      <VisualRenderer payload={question.visualPayload} compact />
+                      <VisualRenderer payload={question.visualPayload} compact printMode />
                     </div>
                   )}
 
@@ -136,6 +142,18 @@ export const PrintView: React.FC<PrintViewProps> = ({
                           </span>
                         </div>
                       ))}
+                    </div>
+                  ) : question.answerType === 'fraction' ? (
+                    <div className="flex items-center gap-3 pt-1">
+                      <span className="text-sm font-bold text-ink-muted">Trả lời (phân số tối giản):</span>
+                      <div
+                        aria-label="Ô điền phân số"
+                        className="inline-flex flex-col items-center gap-1"
+                      >
+                        <span className="inline-block h-7 w-16 rounded border border-line-strong bg-paper" />
+                        <span className="block h-0.5 w-16 bg-ink" />
+                        <span className="inline-block h-7 w-16 rounded border border-line-strong bg-paper" />
+                      </div>
                     </div>
                   ) : (
                     <div className="flex items-center gap-3 pt-1">

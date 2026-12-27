@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -17,35 +17,42 @@ import {
   Upload,
 } from 'lucide-react';
 import {
+  getTopicMeta,
+  GRADE_LABELS,
   LEVEL_LABELS,
   SEMESTER_LABELS,
-  TOPIC_META,
   type WorksheetConfig,
 } from '../contracts';
 import { generateWorksheet } from '../generators';
-import type { AppState, Level, Question, Semester, TopicId, TrapTag } from '../types';
+import type {
+  AppState,
+  Grade,
+  GradeState,
+  Level,
+  ParentSettings,
+  Question,
+  Semester,
+  TopicId,
+  TrapTag,
+} from '../types';
 import { getTopWeakAreas } from '../utils/spacedRepetition';
 import {
   exportAppStateJson,
   importAppStateJson,
   resetAppState,
+  resetGradeState,
 } from '../utils/storage';
 import { playClick, playCorrect, playWrong } from '../utils/sound';
-import {
-  formatElapsedTime,
-  formatVietnameseDate,
-  resetExtraPrefs,
-  type ExtraPrefs,
-} from './extraPrefs';
+import { formatElapsedTime, formatVietnameseDate } from './extraPrefs';
 import type { TargetedPracticeRequest } from './PracticePage';
 
 export interface ParentPageProps {
   appState: AppState;
-  extraPrefs: ExtraPrefs;
-  onUpdateSettings: (patch: Partial<AppState['settings']>) => void;
-  onUpdateExtraPrefs: (patch: Partial<ExtraPrefs>) => void;
+  gradeState: GradeState;
+  activeGrade: Grade;
+  onUpdateSettings: (patch: Partial<ParentSettings>) => void;
   onReplaceAppState: (next: AppState) => void;
-  onResetAll: (freshState: AppState, freshPrefs: ExtraPrefs) => void;
+  onResetAll: (freshState: AppState) => void;
   onLaunchTargetedPractice: (request: TargetedPracticeRequest) => void;
   onOpenPrintWorksheet: (config: WorksheetConfig, questions: Question[]) => void;
 }
@@ -79,14 +86,18 @@ function pickRandomChallenge(excludePrompt?: string): GateChallenge {
 
 export function ParentPage({
   appState,
-  extraPrefs,
+  gradeState,
+  activeGrade,
   onUpdateSettings,
-  onUpdateExtraPrefs,
   onReplaceAppState,
   onResetAll,
   onLaunchTargetedPractice,
   onOpenPrintWorksheet,
 }: ParentPageProps) {
+  const { settings } = gradeState;
+  const isGrade4 = activeGrade === 4;
+  const examDurationChoices: Array<15 | 20 | 30 | 40> = isGrade4 ? [20, 30, 40] : [15, 20, 30];
+
   // Parental Gate state
   const [unlocked, setUnlocked] = useState<boolean>(false);
   const [challenge, setChallenge] = useState<GateChallenge>(() => pickRandomChallenge());
@@ -97,16 +108,18 @@ export function ParentPage({
   const [activeTab, setActiveTab] = useState<ParentTab>('analytics');
 
   // Worksheet builder state
-  const [wsTitle, setWsTitle] = useState<string>('Phiếu Luyện Tập Violympic Toán 1');
+  const [wsTitle, setWsTitle] = useState<string>(
+    `Phiếu Luyện Tập Violympic Toán ${activeGrade}`,
+  );
   const [wsTopics, setWsTopics] = useState<TopicId[]>([1, 2, 3, 4, 5, 6]);
-  const [wsSemester, setWsSemester] = useState<Semester>(appState.settings.defaultSemester);
-  const [wsLevel, setWsLevel] = useState<Level>(appState.settings.defaultLevel);
+  const [wsSemester, setWsSemester] = useState<Semester>(settings.defaultSemester);
+  const [wsLevel, setWsLevel] = useState<Level>(settings.defaultLevel);
   const [wsCount, setWsCount] = useState<10 | 15 | 20>(10);
   const [wsIncludeAnswers, setWsIncludeAnswers] = useState<boolean>(true);
   const [wsIncludeVisuals, setWsIncludeVisuals] = useState<boolean>(true);
 
   // Settings form state
-  const [childNameDraft, setChildNameDraft] = useState<string>(appState.settings.childName);
+  const [childNameDraft, setChildNameDraft] = useState<string>(settings.childName);
   const [savedNotice, setSavedNotice] = useState<string>('');
 
   // Data import / reset state
@@ -117,9 +130,22 @@ export function ParentPage({
   } | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState<boolean>(false);
 
+  // Keep worksheet defaults & name draft synced when switching activeGrade
+  useEffect(() => {
+    setWsTitle(`Phiếu Luyện Tập Violympic Toán ${activeGrade}`);
+    setWsSemester(gradeState.settings.defaultSemester);
+    setWsLevel(gradeState.settings.defaultLevel);
+    setChildNameDraft(gradeState.settings.childName);
+  }, [
+    activeGrade,
+    gradeState.settings.childName,
+    gradeState.settings.defaultSemester,
+    gradeState.settings.defaultLevel,
+  ]);
+
   const weakAreas = useMemo(
-    () => getTopWeakAreas(appState.mistakes, 3),
-    [appState.mistakes],
+    () => getTopWeakAreas(gradeState.mistakes, 3, activeGrade),
+    [gradeState.mistakes, activeGrade],
   );
 
   const handleUnlockSubmit = (e: React.FormEvent) => {
@@ -147,15 +173,14 @@ export function ParentPage({
       if (area.topic) topics.push(area.topic);
     }
     if (topics.length === 0) {
-      // Derive from active mistakes or lowest-accuracy topics
       const fromMistakes = Array.from(
-        new Set(appState.mistakes.map((m) => m.questionSnapshot.topic)),
+        new Set(gradeState.mistakes.map((m) => m.questionSnapshot.topic)),
       );
       topics.push(...(fromMistakes.length > 0 ? fromMistakes : ([8, 4, 5] as TopicId[])));
     }
     onLaunchTargetedPractice({
       id: Date.now(),
-      title: 'Bài Luyện Khắc Phục Điểm Dễ Nhầm (10 câu)',
+      title: `Bài Luyện Khắc Phục Điểm Dễ Nhầm - ${GRADE_LABELS[activeGrade].name} (10 câu)`,
       trapTags,
       topics,
       count: 10,
@@ -175,8 +200,9 @@ export function ParentPage({
   const handleGenerateWorksheet = () => {
     playClick();
     const config: WorksheetConfig = {
-      title: wsTitle.trim() || 'Phiếu Luyện Tập Violympic Toán 1',
-      studentName: appState.settings.childName,
+      grade: activeGrade,
+      title: wsTitle.trim() || `Phiếu Luyện Tập Violympic Toán ${activeGrade}`,
+      studentName: settings.childName,
       semester: wsSemester,
       level: wsLevel,
       topics: wsTopics,
@@ -184,7 +210,10 @@ export function ParentPage({
       includeAnswerKey: wsIncludeAnswers,
       includeVisuals: wsIncludeVisuals,
     };
-    const questions = generateWorksheet(config, extraPrefs.allowCarryOver10);
+    const questions = generateWorksheet(config, {
+      allowCarryOver10: settings.allowCarryOver10,
+      allowDivisibilityRules: settings.allowDivisibilityRules,
+    });
     onOpenPrintWorksheet(config, questions);
   };
 
@@ -193,7 +222,7 @@ export function ParentPage({
     if (!clean) return;
     playClick();
     onUpdateSettings({ childName: clean });
-    setSavedNotice('Đã lưu tên của bé!');
+    setSavedNotice('Đã lưu tên học sinh!');
     window.setTimeout(() => setSavedNotice(''), 2500);
   };
 
@@ -204,7 +233,7 @@ export function ParentPage({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `violympic-toan1-saoluu-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `violympic-toan-saoluu-v2-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -220,10 +249,12 @@ export function ParentPage({
       if (result.ok) {
         playCorrect();
         onReplaceAppState(result.state);
-        setChildNameDraft(result.state.settings.childName);
+        setChildNameDraft(result.state.byGrade[result.state.activeGrade].settings.childName);
         setImportFeedback({
           kind: 'ok',
-          message: 'Khôi phục dữ liệu thành công! Toàn bộ tiến độ của bé đã được cập nhật.',
+          message: result.migratedFromV1
+            ? 'Đã nhập và tự động nâng cấp tệp sao lưu v1 sang phiên bản v2 (giữ nguyên toàn bộ dữ liệu Lớp 1)!'
+            : 'Khôi phục dữ liệu thành công! Toàn bộ tiến độ Lớp 1 và Lớp 4 đã được cập nhật.',
         });
       } else {
         playWrong();
@@ -242,17 +273,28 @@ export function ParentPage({
     }
   };
 
-  const handleConfirmReset = () => {
+  const handleResetCurrentGrade = () => {
     playClick();
-    const freshState = resetAppState();
-    const freshPrefs = resetExtraPrefs();
-    setChildNameDraft(freshState.settings.childName);
+    const next = resetGradeState(appState, activeGrade);
+    setChildNameDraft(next.byGrade[activeGrade].settings.childName);
     setConfirmResetOpen(false);
     setImportFeedback({
       kind: 'ok',
-      message: 'Đã đặt lại toàn bộ dữ liệu học tập về trạng thái ban đầu.',
+      message: `Đã đặt lại dữ liệu của ${GRADE_LABELS[activeGrade].name} về trạng thái ban đầu.`,
     });
-    onResetAll(freshState, freshPrefs);
+    onResetAll(next);
+  };
+
+  const handleConfirmResetAll = () => {
+    playClick();
+    const freshState = resetAppState();
+    setChildNameDraft(freshState.byGrade[freshState.activeGrade].settings.childName);
+    setConfirmResetOpen(false);
+    setImportFeedback({
+      kind: 'ok',
+      message: 'Đã đặt lại toàn bộ dữ liệu cả Lớp 1 và Lớp 4 về trạng thái ban đầu.',
+    });
+    onResetAll(freshState);
   };
 
   // Locked Parental Gate View
@@ -347,11 +389,11 @@ export function ParentPage({
           </span>
           <div>
             <h1 className="font-display text-2xl font-bold text-ink">
-              Bảng Điều Khiển Phụ Huynh
+              Bảng Điều Khiển Phụ Huynh ({GRADE_LABELS[activeGrade].name})
             </h1>
             <p className="text-sm text-ink-muted">
-              Theo dõi tiến độ của {appState.settings.childName}, in phiếu bài tập A4 và tùy
-              chỉnh lộ trình học.
+              Theo dõi tiến độ của {settings.childName}, in phiếu bài tập A4 và tùy
+              chỉnh lộ trình học {GRADE_LABELS[activeGrade].name}.
             </p>
           </div>
         </div>
@@ -464,9 +506,9 @@ export function ParentPage({
 
             <div className="mt-4 divide-y divide-line">
               {TOPIC_IDS.map((id) => {
-                const meta = TOPIC_META[id];
-                const stat = appState.topicStats[id];
-                const timing = extraPrefs.topicTiming[id];
+                const meta = getTopicMeta(activeGrade, id);
+                const stat = gradeState.topicStats[id];
+                const timing = gradeState.topicTiming[id];
                 const accuracy =
                   stat.attempted > 0
                     ? Math.round((stat.correct / stat.attempted) * 100)
@@ -535,9 +577,9 @@ export function ParentPage({
             <h2 className="font-display text-xl font-bold text-ink">
               Lịch Sử Thi Thử Violympic
             </h2>
-            {appState.examHistory.length === 0 ? (
+            {gradeState.examHistory.length === 0 ? (
               <p className="mt-3 text-sm text-ink-muted">
-                Bé chưa hoàn thành bài thi thử trọn vẹn nào.
+                Chưa có bài thi thử trọn vẹn nào ở {GRADE_LABELS[activeGrade].name}.
               </p>
             ) : (
               <div className="mt-4 overflow-x-auto">
@@ -553,7 +595,7 @@ export function ParentPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {appState.examHistory.map((ex) => {
+                    {gradeState.examHistory.map((ex) => {
                       const totalMistakes = ex.rounds.reduce(
                         (acc, r) => acc + r.mistakes.length,
                         0,
@@ -726,7 +768,7 @@ export function ParentPage({
                     }`}
                   >
                     <span>
-                      {id}. {TOPIC_META[id].shortTitle}
+                      {id}. {getTopicMeta(activeGrade, id).shortTitle}
                     </span>
                     {checked && (
                       <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -812,27 +854,27 @@ export function ParentPage({
             <div className="flex items-center justify-between gap-4 py-3.5">
               <div>
                 <p className="text-sm font-bold text-ink">
-                  Tự động đọc đề bài bằng giọng nói tiếng Việt (TTS)
+                  Tự động đọc đề bài bằng giọng nói tiếng Việt (TTS) — {GRADE_LABELS[activeGrade].name}
                 </p>
                 <p className="text-xs text-ink-muted">
-                  Hữu ích cho bé lớp 1 đang tập đọc để hiểu rõ yêu cầu câu hỏi.
+                  Mặc định Bật cho Lớp 1 (đang tập đọc) và Tắt cho Lớp 4 (tự đọc đề nhanh hơn).
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={appState.settings.ttsEnabled}
+                aria-checked={settings.ttsEnabled}
                 onClick={() => {
                   playClick();
-                  onUpdateSettings({ ttsEnabled: !appState.settings.ttsEnabled });
+                  onUpdateSettings({ ttsEnabled: !settings.ttsEnabled });
                 }}
                 className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
-                  appState.settings.ttsEnabled
+                  settings.ttsEnabled
                     ? 'border-mint-strong bg-mint text-on-accent'
                     : 'border-line bg-surface text-ink-muted'
                 }`}
               >
-                {appState.settings.ttsEnabled ? 'Đang bật' : 'Đang tắt'}
+                {settings.ttsEnabled ? 'Đang bật' : 'Đang tắt'}
               </button>
             </div>
 
@@ -842,26 +884,25 @@ export function ParentPage({
                   Hiển thị đồng hồ bấm giờ khi luyện tập & thi thử
                 </p>
                 <p className="text-xs text-ink-muted">
-                  Tắt bớt nếu muốn bé làm bài thoải mái không áp lực thời gian.
+                  Tắt bớt nếu muốn làm bài thoải mái không áp lực thời gian.
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={extraPrefs.enableTimer}
+                aria-checked={settings.enableTimer}
                 onClick={() => {
                   playClick();
-                  const next = !extraPrefs.enableTimer;
-                  onUpdateExtraPrefs({ enableTimer: next });
-                  onUpdateSettings({ showTimerInPractice: next });
+                  const next = !settings.enableTimer;
+                  onUpdateSettings({ enableTimer: next, showTimerInPractice: next });
                 }}
                 className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
-                  extraPrefs.enableTimer
+                  settings.enableTimer
                     ? 'border-mint-strong bg-mint text-on-accent'
                     : 'border-line bg-surface text-ink-muted'
                 }`}
               >
-                {extraPrefs.enableTimer ? 'Đang bật' : 'Đang tắt'}
+                {settings.enableTimer ? 'Đang bật' : 'Đang tắt'}
               </button>
             </div>
 
@@ -871,84 +912,147 @@ export function ParentPage({
                   Tô nổi từ khóa quan trọng trong đề bài
                 </p>
                 <p className="text-xs text-ink-muted">
-                  Làm nổi bật các từ khóa bẫy như TĂNG DẦN, GIẢM DẦN, KHÔNG phải khi luyện
-                  tập.
+                  Làm nổi bật các từ khóa bẫy như TĂNG DẦN, GIẢM DẦN, CÒN LẠI, KHÔNG phải khi luyện tập.
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={extraPrefs.highlightKeywords}
+                aria-checked={settings.highlightKeywords}
                 onClick={() => {
                   playClick();
-                  onUpdateExtraPrefs({
-                    highlightKeywords: !extraPrefs.highlightKeywords,
+                  onUpdateSettings({
+                    highlightKeywords: !settings.highlightKeywords,
                   });
                 }}
                 className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
-                  extraPrefs.highlightKeywords
+                  settings.highlightKeywords
                     ? 'border-mint-strong bg-mint text-on-accent'
                     : 'border-line bg-surface text-ink-muted'
                 }`}
               >
-                {extraPrefs.highlightKeywords ? 'Đang bật' : 'Đang tắt'}
+                {settings.highlightKeywords ? 'Đang bật' : 'Đang tắt'}
               </button>
             </div>
 
-            <div className="flex items-center justify-between gap-4 py-3.5">
-              <div>
-                <p className="text-sm font-bold text-ink">
-                  Mở rộng phép cộng/trừ qua 10 ở Cấp Quốc Gia
-                </p>
-                <p className="text-xs text-ink-muted">
-                  Mặc định Tắt để tuân thủ chặt chẽ chương trình Toán 1 GDPT 2018 (chỉ cộng
-                  trừ không nhớ). Chỉ bật khi bé đã vững và muốn thử thách nâng cao.
-                </p>
+            {activeGrade === 1 && (
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <div>
+                  <p className="text-sm font-bold text-ink">
+                    Mở rộng phép cộng/trừ qua 10 ở Cấp Quốc Gia (Lớp 1)
+                  </p>
+                  <p className="text-xs text-ink-muted">
+                    Mặc định Tắt để tuân thủ chặt chẽ chương trình Toán 1 GDPT 2018 (chỉ cộng
+                    trừ không nhớ). Chỉ bật khi bé đã vững và muốn thử thách nâng cao.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.allowCarryOver10}
+                  onClick={() => {
+                    playClick();
+                    onUpdateSettings({
+                      allowCarryOver10: !settings.allowCarryOver10,
+                    });
+                  }}
+                  className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
+                    settings.allowCarryOver10
+                      ? 'border-peach-strong bg-peach text-on-accent'
+                      : 'border-line bg-surface text-ink-muted'
+                  }`}
+                >
+                  {settings.allowCarryOver10 ? 'Đang bật' : 'Đang tắt'}
+                </button>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={extraPrefs.allowCarryOver10}
-                onClick={() => {
-                  playClick();
-                  onUpdateExtraPrefs({
-                    allowCarryOver10: !extraPrefs.allowCarryOver10,
-                  });
-                }}
-                className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
-                  extraPrefs.allowCarryOver10
-                    ? 'border-peach-strong bg-peach text-on-accent'
-                    : 'border-line bg-surface text-ink-muted'
-                }`}
-              >
-                {extraPrefs.allowCarryOver10 ? 'Đang bật' : 'Đang tắt'}
-              </button>
-            </div>
+            )}
+
+            {activeGrade === 4 && (
+              <>
+                <div className="flex items-center justify-between gap-4 py-3.5">
+                  <div>
+                    <p className="text-sm font-bold text-ink">
+                      Bật chuyên đề dấu hiệu chia hết cho 2, 3, 5, 9 (Lớp 4)
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      Chuyên đề mở rộng bồi dưỡng thi Violympic (mặc định Bật ở cấp Huyện–Quốc gia). Tắt nếu chỉ muốn luyện bám sát SGK cơ bản.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.allowDivisibilityRules}
+                    onClick={() => {
+                      playClick();
+                      onUpdateSettings({
+                        allowDivisibilityRules: !settings.allowDivisibilityRules,
+                      });
+                    }}
+                    className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
+                      settings.allowDivisibilityRules
+                        ? 'border-sky-strong bg-sky text-on-accent'
+                        : 'border-line bg-surface text-ink-muted'
+                    }`}
+                  >
+                    {settings.allowDivisibilityRules ? 'Đang bật' : 'Đang tắt'}
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 py-3.5">
+                  <div>
+                    <p className="text-sm font-bold text-ink">
+                      Yêu cầu nhập phân số tối giản (Lớp 4)
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      Khi bật: ở chế độ Luyện tập/Ôn lỗi sai sẽ nhắc rút gọn nhẹ nếu đúng giá trị; ở chế độ Thi Thử chấm sai đúng luật Violympic.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={settings.requireSimplifiedFraction}
+                    onClick={() => {
+                      playClick();
+                      onUpdateSettings({
+                        requireSimplifiedFraction: !settings.requireSimplifiedFraction,
+                      });
+                    }}
+                    className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
+                      settings.requireSimplifiedFraction
+                        ? 'border-sky-strong bg-sky text-on-accent'
+                        : 'border-line bg-surface text-ink-muted'
+                    }`}
+                  >
+                    {settings.requireSimplifiedFraction ? 'Đang bật' : 'Đang tắt'}
+                  </button>
+                </div>
+              </>
+            )}
 
             <div className="flex items-center justify-between gap-4 py-3.5">
               <div>
                 <p className="text-sm font-bold text-ink">Giảm hiệu ứng chuyển động</p>
                 <p className="text-xs text-ink-muted">
-                  Tắt pháo giấy và chuyển động nhún nhẹ để dịu mắt hơn cho bé.
+                  Tắt pháo giấy và chuyển động nhún nhẹ để dịu mắt hơn.
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
-                aria-checked={appState.settings.reducedMotionOverride}
+                aria-checked={settings.reducedMotionOverride}
                 onClick={() => {
                   playClick();
                   onUpdateSettings({
-                    reducedMotionOverride: !appState.settings.reducedMotionOverride,
+                    reducedMotionOverride: !settings.reducedMotionOverride,
                   });
                 }}
                 className={`transition-tactile min-h-[40px] min-w-[76px] rounded-pill border-2 px-4 text-xs font-bold ${
-                  appState.settings.reducedMotionOverride
+                  settings.reducedMotionOverride
                     ? 'border-sky-strong bg-sky text-on-accent'
                     : 'border-line bg-surface text-ink-muted'
                 }`}
               >
-                {appState.settings.reducedMotionOverride ? 'Đang bật' : 'Đang tắt'}
+                {settings.reducedMotionOverride ? 'Đang bật' : 'Đang tắt'}
               </button>
             </div>
           </div>
@@ -966,10 +1070,10 @@ export function ParentPage({
                     type="button"
                     onClick={() => {
                       playClick();
-                      onUpdateExtraPrefs({ maxMistakesExam: n });
+                      onUpdateSettings({ maxMistakesExam: n });
                     }}
                     className={`transition-tactile min-h-[46px] rounded-card border-2 font-num text-sm font-bold ${
-                      extraPrefs.maxMistakesExam === n
+                      settings.maxMistakesExam === n
                         ? 'border-peach-strong bg-peach-soft text-peach-strong'
                         : 'border-line bg-surface text-ink-muted'
                     }`}
@@ -981,18 +1085,20 @@ export function ParentPage({
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-bold text-ink">Thời gian thi thử mặc định</p>
+              <p className="text-sm font-bold text-ink">
+                Thời gian thi thử mặc định ({GRADE_LABELS[activeGrade].name})
+              </p>
               <div className="grid grid-cols-3 gap-2">
-                {([15, 20, 30] as const).map((m) => (
+                {examDurationChoices.map((m) => (
                   <button
                     key={m}
                     type="button"
                     onClick={() => {
                       playClick();
-                      onUpdateExtraPrefs({ examMinutes: m });
+                      onUpdateSettings({ examMinutes: m });
                     }}
                     className={`transition-tactile min-h-[46px] rounded-card border-2 font-num text-sm font-bold ${
-                      extraPrefs.examMinutes === m
+                      settings.examMinutes === m
                         ? 'border-honey-strong bg-honey-soft text-honey-strong'
                         : 'border-line bg-surface text-ink-muted'
                     }`}
@@ -1125,11 +1231,19 @@ export function ParentPage({
                   </button>
                   <button
                     type="button"
-                    onClick={handleConfirmReset}
+                    onClick={handleResetCurrentGrade}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-card border-2 border-peach-strong bg-peach px-4 py-2 text-xs font-bold text-on-accent"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Chỉ xóa {GRADE_LABELS[activeGrade].name}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmResetAll}
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-card border-2 border-danger-strong bg-danger px-4 py-2 text-xs font-bold text-on-accent"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Xác nhận xóa toàn bộ</span>
+                    <span>Xóa cả 2 lớp</span>
                   </button>
                 </div>
               )}

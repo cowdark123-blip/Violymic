@@ -3,18 +3,27 @@ import confetti from 'canvas-confetti';
 import { ChevronRight, Flame, Gift, Sparkles, Trophy } from 'lucide-react';
 import type { AdventureClimbGameProps, GameRoundOutcome } from '../contracts';
 import type { MascotMood, Question } from '../types';
+import { evaluateAnswer } from '../utils/answerCheck';
 import { playClick, playCorrect, playRoundComplete, playWrong } from '../utils/sound';
 import { stopSpeech } from '../utils/tts';
 import { ExplanationModal } from '../components/ExplanationModal';
 import { Mascot } from '../components/Mascot';
 import { QuestionCard } from '../components/QuestionCard';
 
-const PRAISE_MESSAGES = [
+const PRAISE_MESSAGES_G1 = [
   'Giỏi lắm bé ơi! Leo thêm một bậc rồi!',
   'Xuất sắc luôn! Bé tính thật nhanh!',
   'Chính xác! Cố lên nào, kho báu sắp tới rồi!',
   'Tuyệt vời quá! Bạn nhỏ của chúng ta thật tài!',
   'Chuẩn không cần chỉnh! Tiếp tục leo dốc nhé!',
+] as const;
+
+const PRAISE_MESSAGES_G4 = [
+  'Chuẩn xác! Tiến thêm một chặng!',
+  'Tư duy rất sắc! Tốc độ làm bài rất tốt!',
+  'Xuất sắc! Tiếp tục giữ vững phong độ!',
+  'Hoàn toàn chính xác! Chinh phục câu tiếp theo nào!',
+  'Rất chắc chắn! Bạn đang dẫn đầu đường đua!',
 ] as const;
 
 function buildQuestionPoints(count: number): number[] {
@@ -42,13 +51,16 @@ function triggerCelebrationConfetti(): void {
 
 export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
   questions,
+  grade,
   level,
   mode,
+  requireSimplifiedFraction = true,
   ttsEnabled = true,
   mascotId = 'tho_bong',
   onComplete,
   onMistake,
 }) => {
+  const effectiveGrade = grade ?? questions[0]?.grade ?? 1;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswer, setSelectedAnswer] = useState('');
   const [submitted, setSubmitted] = useState(false);
@@ -138,8 +150,8 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
     const answer = rawAnswer.trim();
     if (!answer) return;
 
-    const correct =
-      answer.toLowerCase() === currentQuestion.correctAnswer.trim().toLowerCase();
+    const verdict = evaluateAnswer(currentQuestion, answer, requireSimplifiedFraction);
+    const correct = verdict === 'correct';
 
     const pts = correct ? (questionPoints[currentIndex] ?? 0) : 0;
     const nextScore = Math.min(100, score + pts);
@@ -160,14 +172,19 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
       playCorrect();
       const nextCombo = combo + 1;
       setCombo(nextCombo);
-      const praise = PRAISE_MESSAGES[(currentIndex + nextCombo) % PRAISE_MESSAGES.length];
+      const pool = effectiveGrade === 4 ? PRAISE_MESSAGES_G4 : PRAISE_MESSAGES_G1;
+      const praise = pool[(currentIndex + nextCombo) % pool.length];
       setPraiseText(praise);
     } else {
       playWrong();
       setCombo(0);
       setPraiseText(null);
-      mistakesRef.current.push({ question: currentQuestion, wrongAnswer: answer });
-      onMistake?.(currentQuestion, answer);
+      const taggedQuestion: Question =
+        verdict === 'needs_simplify'
+          ? { ...currentQuestion, trapTag: 'phan_so_chua_toi_gian' }
+          : currentQuestion;
+      mistakesRef.current.push({ question: taggedQuestion, wrongAnswer: answer });
+      onMistake?.(taggedQuestion, answer);
     }
 
     if (isExam) {
@@ -267,6 +284,9 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
       {/* Active Question */}
       <QuestionCard
         question={currentQuestion}
+        grade={effectiveGrade}
+        mode={mode}
+        requireSimplifiedFraction={requireSimplifiedFraction}
         questionIndex={currentIndex}
         totalQuestions={questions.length}
         selectedAnswer={selectedAnswer}
@@ -305,6 +325,7 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
       {!isExam && (
         <ExplanationModal
           open={showExplainModal}
+          grade={effectiveGrade}
           question={currentQuestion}
           userAnswer={selectedAnswer}
           isCorrect={false}

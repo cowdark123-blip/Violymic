@@ -1,5 +1,5 @@
-import { TOPIC_META, TRAP_LABELS } from '../contracts';
-import type { MistakeRecord, MistakeSource, Question, TopicId, TrapTag } from '../types';
+import { getTopicMeta, TRAP_LABELS } from '../contracts';
+import type { Grade, MistakeRecord, MistakeSource, Question, TopicId, TrapTag } from '../types';
 
 const FIRST_CORRECT_REVIEW_DELAY_MS = 4 * 60 * 60 * 1000; // 4 hours before 2nd confirmation
 const MAX_STORED_MISTAKES = 200;
@@ -9,7 +9,8 @@ function cloneQuestion(question: Question): Question {
 }
 
 function buildMistakeId(question: Question): string {
-  return `m_${question.topic}_${question.id}`;
+  const g = question.grade ?? 1;
+  return `m_g${g}_${question.topic}_${question.id}`;
 }
 
 export interface UpsertMistakeInput {
@@ -25,11 +26,13 @@ export function upsertMistake(
 ): MistakeRecord[] {
   const now = input.now ?? Date.now();
   const snapshot = cloneQuestion(input.question);
+  const grade: Grade = snapshot.grade ?? 1;
 
   const existingIndex = mistakes.findIndex(
     (m) =>
       m.questionSnapshot.id === snapshot.id ||
-      (m.questionSnapshot.topic === snapshot.topic &&
+      ((m.grade ?? m.questionSnapshot.grade ?? 1) === grade &&
+        m.questionSnapshot.topic === snapshot.topic &&
         m.questionSnapshot.promptText === snapshot.promptText &&
         m.questionSnapshot.correctAnswer === snapshot.correctAnswer),
   );
@@ -38,6 +41,7 @@ export function upsertMistake(
     const existing = mistakes[existingIndex];
     const updated: MistakeRecord = {
       ...existing,
+      grade,
       questionSnapshot: snapshot,
       source: input.source,
       wrongAnswer: input.wrongAnswer,
@@ -56,6 +60,7 @@ export function upsertMistake(
 
   const created: MistakeRecord = {
     id: buildMistakeId(snapshot),
+    grade,
     questionSnapshot: snapshot,
     source: input.source,
     wrongAnswer: input.wrongAnswer,
@@ -139,7 +144,11 @@ export interface WeakAreaSummary {
   topic?: TopicId;
 }
 
-export function getTopWeakAreas(mistakes: MistakeRecord[], limit = 3): WeakAreaSummary[] {
+export function getTopWeakAreas(
+  mistakes: MistakeRecord[],
+  limit = 3,
+  grade: Grade = 1,
+): WeakAreaSummary[] {
   const byTrap = new Map<TrapTag, { total: number; active: number }>();
   const byTopic = new Map<TopicId, { total: number; active: number }>();
 
@@ -176,13 +185,12 @@ export function getTopWeakAreas(mistakes: MistakeRecord[], limit = 3): WeakAreaS
     });
   }
 
-  // If fewer than limit trap areas exist, fill in with topic weak areas
   if (summaries.length < limit) {
     for (const [topic, stats] of byTopic.entries()) {
       summaries.push({
         key: `topic:${topic}`,
         kind: 'topic',
-        label: TOPIC_META[topic].title,
+        label: getTopicMeta(grade, topic).title,
         count: stats.total,
         activeCount: stats.active,
         topic,

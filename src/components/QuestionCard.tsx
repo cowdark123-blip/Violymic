@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Lightbulb, Volume2, XCircle } from 'lucide-react';
-import { TOPIC_META, type QuestionCardProps } from '../contracts';
+import { getTopicMeta, type QuestionCardProps } from '../contracts';
+import { evaluateAnswer } from '../utils/answerCheck';
 import { playClick } from '../utils/sound';
 import { speakVietnamese } from '../utils/tts';
 import { VisualRenderer } from '../visuals/VisualRenderer';
@@ -47,11 +48,14 @@ function renderHighlightedPrompt(
 }
 
 function isCompactMathOption(option: string): boolean {
-  return option.trim().length <= 12;
+  return option.trim().length <= 14;
 }
 
 export const QuestionCard: React.FC<QuestionCardProps> = ({
   question,
+  grade,
+  mode = 'practice',
+  requireSimplifiedFraction = true,
   questionIndex,
   totalQuestions,
   selectedAnswer,
@@ -66,18 +70,21 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   onSpeakPrompt,
 }) => {
   const [localShowHint, setLocalShowHint] = useState(false);
+  const [nudgeMessage, setNudgeMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setLocalShowHint(false);
+    setNudgeMessage(null);
   }, [question.id]);
 
+  const effectiveGrade = question.grade ?? grade ?? 1;
   const effectiveShowHint = allowHints
     ? showHint !== undefined
       ? showHint
       : localShowHint
     : false;
 
-  const topicMeta = TOPIC_META[question.topic];
+  const topicMeta = getTopicMeta(effectiveGrade, question.topic);
 
   const promptContent = useMemo(
     () =>
@@ -115,8 +122,35 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
   const handleOptionSelect = (option: string) => {
     if (submitted) return;
     playClick();
+    setNudgeMessage(null);
     onAnswerChange(option);
     onSubmit(option);
+  };
+
+  const handleNumberPadChange = (nextVal: string) => {
+    setNudgeMessage(null);
+    onAnswerChange(nextVal);
+  };
+
+  const handleNumberPadSubmit = () => {
+    if (submitted) return;
+    const raw = selectedAnswer.trim();
+    if (!raw) return;
+
+    if (question.answerType === 'fraction') {
+      const verdict = evaluateAnswer(question, raw, requireSimplifiedFraction);
+      if (verdict === 'zero_denominator') {
+        setNudgeMessage('Mẫu số phải khác 0 nhé! Hãy nhập mẫu số lớn hơn 0.');
+        return;
+      }
+      if (verdict === 'needs_simplify' && mode === 'practice') {
+        setNudgeMessage('Giá trị đúng rồi! Con hãy rút gọn về phân số tối giản nhé!');
+        return;
+      }
+    }
+
+    setNudgeMessage(null);
+    onSubmit(raw);
   };
 
   const normalizedCorrect = question.correctAnswer.trim().toLowerCase();
@@ -247,8 +281,8 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                     <span
                       className={`font-bold leading-snug break-words ${
                         compactNum
-                          ? 'font-num text-2xl sm:text-3xl'
-                          : 'font-display text-lg sm:text-xl'
+                          ? 'font-num text-xl sm:text-2xl'
+                          : 'font-display text-base sm:text-lg'
                       }`}
                     >
                       {option}
@@ -275,10 +309,12 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
           <div className="space-y-3">
             <NumberPad
               value={selectedAnswer}
+              answerType={question.answerType}
               unit={question.unit}
               disabled={submitted}
-              onChange={onAnswerChange}
-              onSubmit={() => onSubmit(selectedAnswer)}
+              nudgeMessage={nudgeMessage}
+              onChange={handleNumberPadChange}
+              onSubmit={handleNumberPadSubmit}
             />
 
             {submitted && isCorrect !== null && (
@@ -292,12 +328,18 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                 {isCorrect ? (
                   <>
                     <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Chính xác! Đáp án là {question.correctAnswer}{question.unit ? ` ${question.unit}` : ''}.</span>
+                    <span>
+                      Chính xác! Đáp án là {question.correctAnswer}
+                      {question.unit ? ` ${question.unit}` : ''}.
+                    </span>
                   </>
                 ) : (
                   <>
                     <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>Đáp án đúng là {question.correctAnswer}{question.unit ? ` ${question.unit}` : ''}.</span>
+                    <span>
+                      Đáp án đúng là {question.correctAnswer}
+                      {question.unit ? ` ${question.unit}` : ''}.
+                    </span>
                   </>
                 )}
               </div>

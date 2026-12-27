@@ -9,30 +9,31 @@ import {
   Sparkles,
   Tag,
 } from 'lucide-react';
-import { TOPIC_META, TRAP_LABELS } from '../contracts';
+import { getTopicMeta, GRADE_LABELS, TRAP_LABELS } from '../contracts';
 import { ExplanationModal } from '../components/ExplanationModal';
 import { Mascot } from '../components/Mascot';
 import { QuestionCard } from '../components/QuestionCard';
-import type { AppState, MistakeRecord, TrapTag } from '../types';
+import type { Grade, GradeState, MistakeRecord, TrapTag } from '../types';
+import { evaluateAnswer } from '../utils/answerCheck';
 import { getActiveMistakes, getDueMistakes } from '../utils/spacedRepetition';
 import { playClick, playCorrect, playGift, playWrong } from '../utils/sound';
 import { speakVietnamese, stopSpeech } from '../utils/tts';
 import { fireGentleConfetti } from './extraPrefs';
 
 export interface MistakesPageProps {
-  appState: AppState;
-  highlightKeywords: boolean;
+  gradeState: GradeState;
+  activeGrade: Grade;
   onReviewAnswer: (mistakeId: string, isCorrect: boolean, wrongAnswer: string) => void;
   onGoPractice: () => void;
 }
 
 export function MistakesPage({
-  appState,
-  highlightKeywords,
+  gradeState,
+  activeGrade,
   onReviewAnswer,
   onGoPractice,
 }: MistakesPageProps) {
-  const { settings, progress, mistakes } = appState;
+  const { settings, progress, mistakes } = gradeState;
 
   const activeMistakes = useMemo(() => getActiveMistakes(mistakes), [mistakes]);
   const dueMistakes = useMemo(() => getDueMistakes(mistakes), [mistakes]);
@@ -76,6 +77,11 @@ export function MistakesPage({
   const currentRecord = reviewQueue[reviewIndex] ?? null;
 
   useEffect(() => {
+    setReviewing(false);
+    setFilterTrap('all');
+  }, [activeGrade]);
+
+  useEffect(() => {
     if (!reviewing || reviewDone || !currentRecord) return;
     if (settings.ttsEnabled) {
       speakVietnamese(currentRecord.questionSnapshot.promptText);
@@ -107,9 +113,8 @@ export function MistakesPage({
     if (!trimmed) return;
 
     const q = currentRecord.questionSnapshot;
-    const right =
-      trimmed.replace(/\s+/g, ' ').toLowerCase() ===
-      q.correctAnswer.trim().replace(/\s+/g, ' ').toLowerCase();
+    const verdict = evaluateAnswer(q, trimmed, settings.requireSimplifiedFraction);
+    const right = verdict === 'correct';
 
     setSelectedAnswer(trimmed);
     setSubmitted(true);
@@ -251,6 +256,9 @@ export function MistakesPage({
 
           <QuestionCard
             question={q}
+            grade={activeGrade}
+            mode="practice"
+            requireSimplifiedFraction={settings.requireSimplifiedFraction}
             questionIndex={reviewIndex}
             totalQuestions={reviewQueue.length}
             selectedAnswer={selectedAnswer}
@@ -258,7 +266,7 @@ export function MistakesPage({
             isCorrect={isCorrect}
             showHint={showHint}
             allowHints={true}
-            highlightKeywords={highlightKeywords}
+            highlightKeywords={settings.highlightKeywords}
             ttsEnabled={settings.ttsEnabled}
             onAnswerChange={setSelectedAnswer}
             onSubmit={handleSubmitReview}
@@ -315,6 +323,7 @@ export function MistakesPage({
 
           <ExplanationModal
             open={showExplanation}
+            grade={activeGrade}
             question={q}
             userAnswer={selectedAnswer}
             isCorrect={Boolean(isCorrect)}
@@ -341,7 +350,7 @@ export function MistakesPage({
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 rounded-pill bg-surface-elevated px-3 py-1 text-xs font-bold text-peach-strong">
               <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Sổ Ôn Lỗi Sai Thông Minh</span>
+              <span>Sổ Ôn Lỗi Sai ({GRADE_LABELS[activeGrade].name})</span>
             </div>
             <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">
               Biến Câu Nhầm Thành Điểm Mạnh
@@ -513,7 +522,7 @@ export function MistakesPage({
           ) : (
             <ul className="divide-y divide-line">
               {visibleList.map((item) => {
-                const topicInfo = TOPIC_META[item.questionSnapshot.topic];
+                const topicInfo = getTopicMeta(activeGrade, item.questionSnapshot.topic);
                 const dots = Math.min(2, item.consecutiveCorrect);
                 return (
                   <li

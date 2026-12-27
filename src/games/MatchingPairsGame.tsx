@@ -24,6 +24,7 @@ function triggerCelebrationConfetti(): void {
 
 export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
   gameSet,
+  grade,
   level,
   semester,
   mode,
@@ -32,6 +33,7 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
   onComplete,
   onMistake,
 }) => {
+  const effectiveGrade = gameSet.grade ?? grade ?? 1;
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
   const [matchedPairIds, setMatchedPairIds] = useState<Set<string>>(() => new Set());
   const [justMatchedPairId, setJustMatchedPairId] = useState<string | null>(null);
@@ -105,7 +107,9 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
   const handleSpeakInstructions = () => {
     playClick();
     speakVietnamese(
-      'Bé hãy chọn hai ô có giá trị bằng nhau để ghép thành một cặp nhé!',
+      effectiveGrade === 4
+        ? 'Hãy chọn hai ô có giá trị tương đương để ghép thành một cặp chính xác!'
+        : 'Bé hãy chọn hai ô có giá trị bằng nhau để ghép thành một cặp nhé!',
       { force: true },
     );
   };
@@ -173,6 +177,7 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
           card.display,
           semester,
           level,
+          effectiveGrade,
         );
         mistakesRef.current.push({ question: mistakeQ, wrongAnswer: card.display });
         onMistake?.(mistakeQ, card.display);

@@ -14,6 +14,7 @@ import { VisualRenderer } from '../visuals/VisualRenderer';
 
 export const ExplanationModal: React.FC<ExplanationModalProps> = ({
   open,
+  grade,
   question,
   userAnswer,
   isCorrect,
@@ -41,14 +42,32 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
 
   if (!open) return null;
 
+  const effectiveGrade = question.grade ?? grade ?? 1;
+  const isGrade4 = effectiveGrade === 4;
   const explainVisual = question.explainVisualPayload ?? question.visualPayload;
   const unitSuffix = question.unit ? ` ${question.unit}` : '';
   const trapLabel = question.trapTag ? TRAP_LABELS[question.trapTag] : null;
 
+  const headingTitle = isCorrect
+    ? isGrade4
+      ? 'Chuẩn xác!'
+      : 'Tuyệt vời quá!'
+    : isGrade4
+      ? 'Phân tích lời giải'
+      : 'Cùng xem lại nhé!';
+
+  const headingSub = isCorrect
+    ? isGrade4
+      ? 'Tư duy rất sắc, con đã giải hoàn toàn chính xác.'
+      : 'Bé đã giải thật chính xác câu hỏi này.'
+    : isGrade4
+      ? 'Xem kỹ từng bước giải để nhận diện nhanh dạng bài này ở vòng sau.'
+      : 'Không sao đâu, hiểu rõ cách làm là lần sau bé làm đúng ngay!';
+
   const handleSpeakExplanation = () => {
     playClick();
     const parts: string[] = [
-      isCorrect ? 'Tuyệt vời quá! Bé làm đúng rồi.' : 'Cùng xem lại bài này nhé.',
+      isCorrect ? `${headingTitle} Đáp án đúng rồi.` : `${headingTitle}.`,
       `Đáp án đúng là ${question.correctAnswer}${unitSuffix}.`,
     ];
     if (trapLabel) {
@@ -99,9 +118,7 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <div
               className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${
-                isCorrect
-                  ? 'bg-success text-on-accent'
-                  : 'bg-honey text-ink'
+                isCorrect ? 'bg-success text-on-accent' : 'bg-honey text-ink'
               }`}
             >
               {isCorrect ? (
@@ -115,13 +132,9 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
                 id="explanation-modal-title"
                 className="font-display text-xl sm:text-2xl font-bold text-ink"
               >
-                {isCorrect ? 'Tuyệt vời quá!' : 'Cùng xem lại nhé!'}
+                {headingTitle}
               </h2>
-              <p className="text-sm text-ink-muted">
-                {isCorrect
-                  ? 'Bé đã giải thật chính xác câu hỏi này.'
-                  : 'Không sao đâu, hiểu rõ cách làm là lần sau bé làm đúng ngay!'}
-              </p>
+              <p className="text-sm text-ink-muted">{headingSub}</p>
             </div>
           </div>
 
@@ -161,7 +174,9 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
                   : 'border-danger bg-danger-soft text-danger-strong'
               }`}
             >
-              <span className="text-sm font-semibold">Bé chọn:</span>
+              <span className="text-sm font-semibold">
+                {isGrade4 ? 'Câu trả lời:' : 'Bé chọn:'}
+              </span>
               <span className="font-num text-lg font-bold">
                 {userAnswer || '(Chưa chọn)'}
                 {userAnswer ? unitSuffix : ''}
@@ -200,7 +215,7 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
             </div>
           )}
 
-          {/* Step-by-step kid explanation */}
+          {/* Step-by-step explanation */}
           {question.kidExplanationSteps.length > 0 && (
             <div className="space-y-2.5">
               <h3 className="font-display text-base font-bold text-ink">

@@ -1,10 +1,15 @@
 export { AnalogClockVisual } from './AnalogClockVisual';
 export { BalanceScaleVisual } from './BalanceScaleVisual';
+export { BarChartVisual } from './BarChartVisual';
 export { CountingVisual } from './CountingVisual';
+export { FractionVisual } from './FractionVisual';
 export { GeometryCountingVisual } from './GeometryCountingVisual';
 export { NumberLineVisual } from './NumberLineVisual';
+export { ParallelPerpVisual } from './ParallelPerpVisual';
 export { PatternVisual } from './PatternVisual';
+export { ProtractorAngleVisual } from './ProtractorAngleVisual';
 export { PyramidVisual } from './PyramidVisual';
+export { RectCompositeVisual } from './RectCompositeVisual';
 export { RulerVisual } from './RulerVisual';
 export { StackedCubes3DVisual } from './StackedCubes3DVisual';
 export { ICON_VI_NAMES, VectorIcon } from './vectorIcons';

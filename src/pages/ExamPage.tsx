@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   Award,
@@ -12,11 +12,12 @@ import {
   SlidersHorizontal,
   Trophy,
 } from 'lucide-react';
-import { LEVEL_LABELS, SEMESTER_LABELS } from '../contracts';
+import { GRADE_LABELS, LEVEL_LABELS, SEMESTER_LABELS } from '../contracts';
 import { MockExamEngine } from '../games';
 import type {
-  AppState,
   GameType,
+  Grade,
+  GradeState,
   Level,
   MockExamConfig,
   MockExamResult,
@@ -26,16 +27,20 @@ import type {
 import { playClick } from '../utils/sound';
 
 export interface ExamPageProps {
-  appState: AppState;
-  defaultExamMinutes: 15 | 20 | 30;
+  gradeState: GradeState;
+  activeGrade: Grade;
   onChangeSemester: (semester: Semester) => void;
   onChangeLevel: (level: Level) => void;
-  onChangeExamMinutes: (minutes: 15 | 20 | 30) => void;
+  onChangeExamMinutes: (minutes: 15 | 20 | 30 | 40) => void;
+  onExamActiveChange: (active: boolean) => void;
   onExamComplete: (result: MockExamResult) => void;
   onExitToHome: () => void;
 }
 
-const DURATIONS: Array<15 | 20 | 30> = [15, 20, 30];
+const DURATIONS_BY_GRADE: Record<Grade, Array<15 | 20 | 30 | 40>> = {
+  1: [15, 20, 30],
+  4: [20, 30, 40],
+};
 const SEMESTERS: Semester[] = ['hk1', 'hk2', 'all'];
 const LEVELS: Level[] = ['truong', 'huyen', 'tinh', 'quoc_gia'];
 
@@ -94,16 +99,20 @@ function getItemCountForGame(gameType: GameType, level: Level): number {
 }
 
 export function ExamPage({
-  appState,
-  defaultExamMinutes,
+  gradeState,
+  activeGrade,
   onChangeSemester,
   onChangeLevel,
   onChangeExamMinutes,
+  onExamActiveChange,
   onExamComplete,
   onExitToHome,
 }: ExamPageProps) {
-  const { settings } = appState;
-  const [durationMinutes, setDurationMinutes] = useState<15 | 20 | 30>(defaultExamMinutes);
+  const { settings } = gradeState;
+  const durations = DURATIONS_BY_GRADE[activeGrade];
+  const [durationMinutes, setDurationMinutes] = useState<15 | 20 | 30 | 40>(
+    settings.examMinutes,
+  );
   const [roundTypes, setRoundTypes] = useState<[GameType, GameType, GameType]>([
     'matching',
     'sorting',
@@ -111,6 +120,18 @@ export function ExamPage({
   ]);
   const [editingRound, setEditingRound] = useState<0 | 1 | 2 | null>(null);
   const [activeExamConfig, setActiveExamConfig] = useState<MockExamConfig | null>(null);
+
+  useEffect(() => {
+    setDurationMinutes(settings.examMinutes);
+    setActiveExamConfig(null);
+    onExamActiveChange(false);
+  }, [activeGrade, settings.examMinutes, onExamActiveChange]);
+
+  useEffect(() => {
+    return () => {
+      onExamActiveChange(false);
+    };
+  }, [onExamActiveChange]);
 
   const builtRounds = useMemo((): [
     MockExamRoundSpec,
@@ -133,7 +154,7 @@ export function ExamPage({
     return [makeSpec(0), makeSpec(1), makeSpec(2)];
   }, [roundTypes, settings.defaultLevel]);
 
-  const handleSelectDuration = (mins: 15 | 20 | 30) => {
+  const handleSelectDuration = (mins: 15 | 20 | 30 | 40) => {
     playClick();
     setDurationMinutes(mins);
     onChangeExamMinutes(mins);
@@ -157,7 +178,9 @@ export function ExamPage({
 
   const handleStartExam = () => {
     playClick();
+    onExamActiveChange(true);
     setActiveExamConfig({
+      grade: activeGrade,
       level: settings.defaultLevel,
       semester: settings.defaultSemester,
       durationSeconds: durationMinutes * 60,
@@ -171,11 +194,13 @@ export function ExamPage({
       <div className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 md:pb-12">
         <MockExamEngine
           config={activeExamConfig}
-          appState={appState}
+          gradeState={gradeState}
           onExamComplete={(result) => {
+            onExamActiveChange(false);
             onExamComplete(result);
           }}
           onExit={() => {
+            onExamActiveChange(false);
             setActiveExamConfig(null);
             onExitToHome();
           }}
@@ -192,7 +217,7 @@ export function ExamPage({
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 rounded-pill bg-mint px-3 py-1 text-xs font-bold text-on-accent">
               <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Phòng Thi Thử Violympic Toán 1</span>
+              <span>Phòng Thi Thử {GRADE_LABELS[activeGrade].appTitle}</span>
             </div>
             <h1 className="font-display text-2xl font-bold text-ink sm:text-3xl">
               Chuẩn Bị Vào Phòng Thi (Tổng 300 Điểm)
@@ -287,7 +312,7 @@ export function ExamPage({
           <div className="space-y-2">
             <p className="text-sm font-bold text-ink">Thời gian làm bài</p>
             <div className="grid grid-cols-3 gap-2">
-              {DURATIONS.map((mins) => {
+              {durations.map((mins) => {
                 const active = durationMinutes === mins;
                 return (
                   <button

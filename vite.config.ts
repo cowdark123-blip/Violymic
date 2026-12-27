@@ -16,9 +16,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
       manifest: {
-        name: 'Bé Chinh Phục Violympic Toán 1',
-        short_name: 'Violympic Toán 1',
-        description: 'Ứng dụng luyện thi Violympic Toán lớp 1 hoạt động 100% ngoại tuyến',
+        name: 'Chinh Phục Violympic Toán (Lớp 1 & 4)',
+        short_name: 'Violympic Toán',
+        description: 'Ứng dụng luyện thi Violympic Toán lớp 1 và lớp 4 hoạt động 100% ngoại tuyến',
         lang: 'vi',
         start_url: base,
         scope: base,
