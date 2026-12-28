@@ -10,6 +10,7 @@ import type {
   MatchingGameSet,
   MatchingPair,
   Question,
+  RecentQuestionHistory,
   Semester,
   SortingGameSet,
   SortingItem,
@@ -44,6 +45,34 @@ import {
   validateQuestion4,
   validateSortingSet4,
 } from './grade4/validators4';
+import {
+  CONTEXT_OBJECTS,
+  FAMILY_ROLES,
+  PARAPHRASE_POOLS,
+  VIETNAMESE_NAMES,
+  createContextSession,
+  pluralLabel,
+  singularLabel,
+  type ContextObject,
+  type ContextObjectCategory,
+  type ContextSession,
+  type ParaphrasePoolKey,
+} from './contextBank';
+import {
+  RECENT_EXACT_LIMIT,
+  RECENT_SKELETON_LIMIT,
+  RECENT_TEMPLATE_LIMIT,
+  ShuffleDeck,
+  attachDiversityMetadata,
+  balanceMcqOptions,
+  computeExactFingerprint,
+  computeSkeletonKey,
+  deriveTemplateId,
+  generateUniqueQuestion,
+  mergeIntoRecentHistory,
+  pickAlternatingDirection,
+  type UniqueQuestionContext,
+} from './diversity';
 import {
   createRng,
   pick,
@@ -113,14 +142,22 @@ export function generateMixedFinalSet(options: GeneratorOptions): Question[] {
 
 export function generateWorksheet(
   config: WorksheetConfig,
-  opts?: boolean | { allowCarryOver10?: boolean; allowDivisibilityRules?: boolean },
+  opts?:
+    | boolean
+    | {
+        allowCarryOver10?: boolean;
+        allowDivisibilityRules?: boolean;
+        recentHistory?: RecentQuestionHistory;
+      },
 ): Question[] {
   if (config.grade === 4) {
     const allowDiv =
       typeof opts === 'object' && opts !== null
         ? opts.allowDivisibilityRules !== false
         : true;
-    return generateWorksheet4(config, allowDiv);
+    const recentHistory =
+      typeof opts === 'object' && opts !== null ? opts.recentHistory : undefined;
+    return generateWorksheet4(config, allowDiv, recentHistory);
   }
   const allowCarry =
     typeof opts === 'boolean'
@@ -174,16 +211,35 @@ export function validateSortingSet(set: SortingGameSet): ValidationResult {
 }
 
 export {
+  CONTEXT_OBJECTS,
+  FAMILY_ROLES,
+  PARAPHRASE_POOLS,
+  RECENT_EXACT_LIMIT,
+  RECENT_SKELETON_LIMIT,
+  RECENT_TEMPLATE_LIMIT,
+  ShuffleDeck,
+  VIETNAMESE_NAMES,
+  attachDiversityMetadata,
+  balanceMcqOptions,
   capitalizeFirst,
+  computeExactFingerprint,
+  computeSkeletonKey,
+  createContextSession,
   createRng,
+  deriveTemplateId,
   formatViNumber,
+  generateUniqueQuestion,
+  mergeIntoRecentHistory,
   normalizeNumericInput,
   numberToVietnamese,
   numberToVietnameseLarge,
   pick,
+  pickAlternatingDirection,
   pickDistinct,
+  pluralLabel,
   randInt,
   shuffle,
+  singularLabel,
   sumCubes3D,
   uid,
   validateArithmeticText,
@@ -191,7 +247,12 @@ export {
   validateMatchingSet4,
   validateQuestion4,
   validateSortingSet4,
+  type ContextObject,
+  type ContextObjectCategory,
+  type ContextSession,
+  type ParaphrasePoolKey,
   type Rng,
+  type UniqueQuestionContext,
 };
 
 export const generatorModule: GeneratorModuleContract = {

@@ -1,3 +1,9 @@
+import {
+  mergeIntoRecentHistory,
+  RECENT_EXACT_LIMIT,
+  RECENT_SKELETON_LIMIT,
+  RECENT_TEMPLATE_LIMIT,
+} from '../generators/diversity';
 import { DAILY_MISSION_REWARD } from './gamification';
 import type {
   AccessoryId,
@@ -11,6 +17,8 @@ import type {
   MockExamResult,
   PaperThemeId,
   ParentSettings,
+  Question,
+  RecentQuestionHistory,
   Semester,
   TopicId,
   TopicStat,
@@ -70,6 +78,14 @@ export function createEmptyTopicTiming(): Record<TopicId, TopicTimingEntry> {
   };
 }
 
+export function createEmptyRecentHistory(): RecentQuestionHistory {
+  return {
+    exactFingerprints: [],
+    skeletonKeys: [],
+    templateIds: [],
+  };
+}
+
 export function createDefaultGradeState(grade: Grade, now = Date.now()): GradeState {
   const todayKey = getLocalDateKey(new Date(now));
   const isGrade4 = grade === 4;
@@ -120,6 +136,7 @@ export function createDefaultGradeState(grade: Grade, now = Date.now()): GradeSt
     topicTiming: createEmptyTopicTiming(),
     mistakes: [],
     examHistory: [],
+    recentHistory: createEmptyRecentHistory(),
     updatedAt: now,
   };
 }
@@ -202,6 +219,25 @@ function normalizeTopicTiming(raw: unknown): Record<TopicId, TopicTimingEntry> {
     }
   }
   return timing;
+}
+
+function normalizeRecentHistory(raw: unknown): RecentQuestionHistory {
+  if (!isRecord(raw)) return createEmptyRecentHistory();
+  const filterStrings = (val: unknown, cap: number): string[] => {
+    if (!Array.isArray(val)) return [];
+    const filtered = val.filter((item): item is string => typeof item === 'string' && item.length > 0);
+    return filtered.length > cap ? filtered.slice(filtered.length - cap) : filtered;
+  };
+  const lastSortDirection =
+    raw.lastSortDirection === 'asc' || raw.lastSortDirection === 'desc'
+      ? raw.lastSortDirection
+      : undefined;
+  return {
+    exactFingerprints: filterStrings(raw.exactFingerprints, RECENT_EXACT_LIMIT),
+    skeletonKeys: filterStrings(raw.skeletonKeys, RECENT_SKELETON_LIMIT),
+    templateIds: filterStrings(raw.templateIds, RECENT_TEMPLATE_LIMIT),
+    ...(lastSortDirection ? { lastSortDirection } : {}),
+  };
 }
 
 function normalizeGradeState(
@@ -429,6 +465,7 @@ function normalizeGradeState(
       topicTiming,
       mistakes: normalizedMistakes,
       examHistory: normalizedExams,
+      recentHistory: normalizeRecentHistory(raw.recentHistory),
       updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
     },
   };
@@ -855,4 +892,26 @@ export function unlockPaperTheme(
       },
     };
   });
+}
+
+export function appendRecentHistory(
+  state: AppState,
+  questions: readonly Question[],
+  sortDirection?: 'asc' | 'desc',
+  grade: Grade = state.activeGrade,
+): AppState {
+  return updateGradeState(state, grade, (gs) => ({
+    ...gs,
+    recentHistory: mergeIntoRecentHistory(gs.recentHistory, questions, sortDirection),
+  }));
+}
+
+export function clearRecentHistory(
+  state: AppState,
+  grade: Grade = state.activeGrade,
+): AppState {
+  return updateGradeState(state, grade, (gs) => ({
+    ...gs,
+    recentHistory: createEmptyRecentHistory(),
+  }));
 }

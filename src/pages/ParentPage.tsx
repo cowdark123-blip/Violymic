@@ -56,6 +56,8 @@ export interface ParentPageProps {
   onResetAll: (freshState: AppState) => void;
   onLaunchTargetedPractice: (request: TargetedPracticeRequest) => void;
   onOpenPrintWorksheet: (config: WorksheetConfig, questions: Question[]) => void;
+  onRecordRecentQuestions?: (questions: readonly Question[]) => void;
+  onClearRecentHistory?: () => void;
 }
 
 type ParentTab = 'analytics' | 'worksheet' | 'settings' | 'data';
@@ -106,6 +108,8 @@ export function ParentPage({
   onResetAll,
   onLaunchTargetedPractice,
   onOpenPrintWorksheet,
+  onRecordRecentQuestions,
+  onClearRecentHistory,
 }: ParentPageProps) {
   const { settings } = gradeState;
   const isGrade4 = activeGrade === 4;
@@ -143,6 +147,7 @@ export function ParentPage({
     kind: 'ok' | 'error';
     message: string;
   } | null>(null);
+  const [recentClearedNotice, setRecentClearedNotice] = useState<string>('');
   const [confirmResetOpen, setConfirmResetOpen] = useState<boolean>(false);
 
   // Keep worksheet defaults & name draft synced when switching activeGrade
@@ -251,10 +256,13 @@ export function ParentPage({
       includeAnswerKey: wsIncludeAnswers,
       includeVisuals: wsIncludeVisuals,
     };
-    const questions = generateWorksheet(config, {
+    const worksheetOpts = {
       allowCarryOver10: settings.allowCarryOver10,
       allowDivisibilityRules: settings.allowDivisibilityRules,
-    });
+      recentHistory: gradeState.recentHistory,
+    };
+    const questions = generateWorksheet(config, worksheetOpts);
+    onRecordRecentQuestions?.(questions);
     onOpenPrintWorksheet(config, questions);
   };
 
@@ -1246,6 +1254,46 @@ export function ParentPage({
                   <span>Chọn tệp JSON để nhập</span>
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Refresh Recent Question Memory */}
+          <div className="rounded-card border-2 border-line bg-surface p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-base font-bold text-ink">
+                    Làm mới bộ nhớ câu đã gặp
+                  </h3>
+                  <span className="rounded-pill bg-sky-soft px-2.5 py-0.5 font-num text-xs font-bold text-sky-strong">
+                    {gradeState.recentHistory?.exactFingerprints.length ?? 0} câu đang ghi nhớ
+                  </span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                  Xóa danh sách câu hỏi vừa làm gần đây để bộ sinh đề tạo vòng mới hoàn toàn.
+                  Không ảnh hưởng đến điểm số, xu, sticker hay sổ lỗi sai.
+                </p>
+                {recentClearedNotice && (
+                  <p className="mt-1.5 text-xs font-bold text-success-strong">
+                    {recentClearedNotice}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  onClearRecentHistory?.();
+                  setRecentClearedNotice(
+                    `Đã làm mới bộ nhớ câu đã gặp cho ${GRADE_LABELS[activeGrade].name}!`,
+                  );
+                  window.setTimeout(() => setRecentClearedNotice(''), 3000);
+                }}
+                className="transition-tactile inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-card border-2 border-sky-strong bg-sky-soft px-4 py-2 text-sm font-bold text-sky-strong"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                <span>Làm mới bộ nhớ câu đã gặp</span>
+              </button>
             </div>
           </div>
 

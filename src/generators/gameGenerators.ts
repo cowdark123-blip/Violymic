@@ -11,6 +11,15 @@ import type {
   SortingItem,
   TopicId,
 } from '../types';
+import { createContextSession, type ContextSession } from './contextBank';
+import {
+  ShuffleDeck,
+  attachDiversityMetadata,
+  balanceMcqOptions,
+  generateUniqueQuestion,
+  pickAlternatingDirection,
+  type UniqueQuestionContext,
+} from './diversity';
 import {
   buildStringOptions,
   canUseCarryOver10,
@@ -18,66 +27,183 @@ import {
   isNoCarryAdd,
   kw,
   maxRangeFor,
+  type TopicGenContext,
 } from './helpers';
 import { createRng, pick, pickDistinct, randInt, shuffle, uid, type Rng } from './rng';
-import { generateTopic1Question } from './topic1Numbers';
-import { generateTopic2Question } from './topic2Arithmetic';
-import { generateTopic3Question } from './topic3Comparison';
-import { generateTopic4Question } from './topic4Geometry';
-import { generateTopic5Question } from './topic5MeasurementTime';
-import { generateTopic6Question } from './topic6WordProblems';
-import { generateTopic7Question } from './topic7PatternsIQ';
-import { generateTopic8Question } from './topic8AntiTrap';
+import { generateTopic1Question, getTopic1TemplateIds } from './topic1Numbers';
+import { generateTopic2Question, getTopic2TemplateIds } from './topic2Arithmetic';
+import { generateTopic3Question, getTopic3TemplateIds } from './topic3Comparison';
+import { generateTopic4Question, getTopic4TemplateIds } from './topic4Geometry';
+import { generateTopic5Question, getTopic5TemplateIds } from './topic5MeasurementTime';
+import { generateTopic6Question, getTopic6TemplateIds } from './topic6WordProblems';
+import { generateTopic7Question, getTopic7TemplateIds } from './topic7PatternsIQ';
+import { generateTopic8Question, getTopic8TemplateIds } from './topic8AntiTrap';
 import { validateMatchingSet, validateQuestion, validateSortingSet } from './validators';
 import { capitalizeFirst, numberToVietnamese } from './vietnameseNumbers';
 
 const MATCHING_ITEMS: CountingItemType[] = ['apple', 'star', 'candy', 'flower', 'balloon', 'fish'];
+
+type MatchingPairKind = 'expr_num' | 'expr_expr' | 'word_num' | 'count_num' | 'clock_hour';
+
+const MATCHING_FORMULAS_HK1: readonly (readonly MatchingPairKind[])[] = [
+  ['count_num', 'expr_num', 'word_num', 'expr_expr', 'expr_num', 'word_num'],
+  ['word_num', 'count_num', 'expr_expr', 'expr_num', 'count_num', 'expr_num'],
+  ['expr_num', 'word_num', 'count_num', 'expr_num', 'expr_expr', 'word_num'],
+  ['expr_expr', 'count_num', 'expr_num', 'word_num', 'expr_num', 'count_num'],
+];
+
+const MATCHING_FORMULAS_HK2: readonly (readonly MatchingPairKind[])[] = [
+  ['count_num', 'clock_hour', 'word_num', 'expr_expr', 'expr_num', 'word_num'],
+  ['clock_hour', 'expr_num', 'count_num', 'word_num', 'expr_expr', 'expr_num'],
+  ['word_num', 'expr_expr', 'clock_hour', 'expr_num', 'count_num', 'word_num'],
+  ['expr_num', 'count_num', 'expr_expr', 'clock_hour', 'word_num', 'expr_num'],
+];
+
+export function getTopicTemplateIds(
+  topic: TopicId,
+  options: GeneratorOptions,
+  forceAnswerType?: 'multiple_choice' | 'number_input',
+): string[] {
+  switch (topic) {
+    case 1:
+      return getTopic1TemplateIds(options, forceAnswerType);
+    case 2:
+      return getTopic2TemplateIds(options, forceAnswerType);
+    case 3:
+      return getTopic3TemplateIds(options, forceAnswerType);
+    case 4:
+      return getTopic4TemplateIds(options, forceAnswerType);
+    case 5:
+      return getTopic5TemplateIds(options, forceAnswerType);
+    case 6:
+      return getTopic6TemplateIds(options, forceAnswerType);
+    case 7:
+      return getTopic7TemplateIds(options, forceAnswerType);
+    case 8:
+      return getTopic8TemplateIds(options, forceAnswerType);
+  }
+}
 
 export function generateTopicQuestionInternal(
   topic: TopicId,
   options: GeneratorOptions,
   rng: Rng,
   forceAnswerType?: 'multiple_choice' | 'number_input',
+  ctx?: TopicGenContext,
 ): Question {
   const allowCarry = canUseCarryOver10(options);
   for (let attempt = 0; attempt < 25; attempt++) {
     let q: Question;
     switch (topic) {
       case 1:
-        q = generateTopic1Question(options, rng, forceAnswerType);
+        q = generateTopic1Question(options, rng, forceAnswerType, ctx);
         break;
       case 2:
-        q = generateTopic2Question(options, rng, forceAnswerType);
+        q = generateTopic2Question(options, rng, forceAnswerType, ctx);
         break;
       case 3:
-        q = generateTopic3Question(options, rng, forceAnswerType);
+        q = generateTopic3Question(options, rng, forceAnswerType, ctx);
         break;
       case 4:
-        q = generateTopic4Question(options, rng, forceAnswerType);
+        q = generateTopic4Question(options, rng, forceAnswerType, ctx);
         break;
       case 5:
-        q = generateTopic5Question(options, rng, forceAnswerType);
+        q = generateTopic5Question(options, rng, forceAnswerType, ctx);
         break;
       case 6:
-        q = generateTopic6Question(options, rng, forceAnswerType);
+        q = generateTopic6Question(options, rng, forceAnswerType, ctx);
         break;
       case 7:
-        q = generateTopic7Question(options, rng, forceAnswerType);
+        q = generateTopic7Question(options, rng, forceAnswerType, ctx);
         break;
       case 8:
-        q = generateTopic8Question(options, rng, forceAnswerType);
+        q = generateTopic8Question(options, rng, forceAnswerType, ctx);
         break;
     }
-    const res = validateQuestion(q, { allowCarryOver10: allowCarry });
-    if (res.valid) return q;
+    const enriched = attachDiversityMetadata(q);
+    const res = validateQuestion(enriched, { allowCarryOver10: allowCarry });
+    if (res.valid) return enriched;
   }
-  // Final deterministic safe fallback (basic Topic 2 addition)
-  return generateTopic2Question(options, rng, forceAnswerType);
+  return attachDiversityMetadata(generateTopic2Question(options, rng, forceAnswerType, ctx));
 }
 
 export function generateTopicQuestion(topic: TopicId, options: GeneratorOptions): Question {
   const rng = createRng(options.seed);
-  return generateTopicQuestionInternal(topic, options, rng);
+  const contextSession = createContextSession(rng);
+  if (options.recentHistory) {
+    const templateIds = getTopicTemplateIds(topic, options);
+    const deck = new ShuffleDeck(templateIds, rng);
+    return generateUniqueQuestion(
+      () =>
+        generateTopicQuestionInternal(topic, options, rng, undefined, {
+          preferredTemplateId: deck.next(),
+          contextSession,
+        }),
+      {
+        sessionExact: new Set<string>(),
+        sessionSkeleton: new Set<string>(),
+        history: options.recentHistory,
+      },
+    );
+  }
+  return generateTopicQuestionInternal(topic, options, rng, undefined, { contextSession });
+}
+
+interface SetBuilderState {
+  rng: Rng;
+  contextSession: ContextSession;
+  uniqueCtx: UniqueQuestionContext;
+  recentCorrectPositions: number[];
+  decks: Map<string, ShuffleDeck<string>>;
+}
+
+function createSetBuilderState(rng: Rng, options: GeneratorOptions): SetBuilderState {
+  return {
+    rng,
+    contextSession: createContextSession(rng),
+    uniqueCtx: {
+      sessionExact: new Set<string>(),
+      sessionSkeleton: new Set<string>(),
+      history: options.recentHistory,
+      maxRetries: 24,
+    },
+    recentCorrectPositions: [],
+    decks: new Map(),
+  };
+}
+
+function drawNextUniqueQuestion(
+  state: SetBuilderState,
+  topic: TopicId,
+  options: GeneratorOptions,
+  forceAnswerType?: 'multiple_choice' | 'number_input',
+): Question {
+  const deckKey = `${topic}:${forceAnswerType ?? 'any'}`;
+  let deck = state.decks.get(deckKey);
+  if (!deck) {
+    const ids = getTopicTemplateIds(topic, options, forceAnswerType);
+    deck = new ShuffleDeck(ids, state.rng);
+    state.decks.set(deckKey, deck);
+  }
+
+  const primaryTemplateId = deck.next();
+  let attemptIdx = 0;
+
+  const q = generateUniqueQuestion(
+    () => {
+      // First 8 attempts vary parameters within the deck-selected template;
+      // if that template's parameter space is saturated, rotate to the next template in the deck.
+      const tplId = attemptIdx < 8 ? primaryTemplateId : deck!.next();
+      attemptIdx++;
+      return generateTopicQuestionInternal(topic, options, state.rng, forceAnswerType, {
+        preferredTemplateId: tplId,
+        contextSession: state.contextSession,
+      });
+    },
+    state.uniqueCtx,
+  );
+
+  return balanceMcqOptions(q, state.rng, state.recentCorrectPositions);
 }
 
 /**
@@ -93,7 +219,6 @@ function buildExpressionForValue(
   const suffix = unitSuffix ? ` ${unitSuffix}` : '';
   const candidates: string[] = [];
 
-  // Addition decompositions: a + b = target
   for (let a = 1; a < target; a++) {
     const b = target - a;
     if (isNoCarryAdd(a, b)) {
@@ -101,7 +226,6 @@ function buildExpressionForValue(
       if (expr !== exclude) candidates.push(expr);
     }
   }
-  // Subtraction decompositions: (target + b) - b = target
   const maxSub = Math.min(maxBound - target, Math.max(9, Math.floor(maxBound / 2)));
   for (let b = 1; b <= maxSub; b++) {
     const a = target + b;
@@ -114,7 +238,6 @@ function buildExpressionForValue(
   if (candidates.length > 0) {
     return pick(rng, candidates);
   }
-  // Guaranteed valid fallback (e.g., target = 0 -> "3 - 3" or target = 1 -> "2 - 1")
   if (target === 0) {
     const k = randInt(rng, 1, Math.min(9, maxBound));
     const expr = `${k}${suffix} - ${k}${suffix}`;
@@ -135,11 +258,17 @@ export function generateMatchingSet(options: GeneratorOptions): MatchingGameSet 
       : [10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
 
   const maxN = maxRangeFor(semester, level);
-  // Build pool of strictly distinct values
   const valuePool: number[] = [];
-  const minVal = semester === 'hk1' && pairCount === 10 ? 1 : semester === 'hk1' ? 1 : 2;
+  const minVal = semester === 'hk1' ? 1 : 2;
   for (let v = minVal; v <= maxN; v++) valuePool.push(v);
   const chosenValues = pickDistinct(rng, valuePool, pairCount);
+
+  // Rotate pair archetype mix formulas via ShuffleDeck so consecutive runs feel fresh
+  const formulaPool = semester === 'hk1' ? MATCHING_FORMULAS_HK1 : MATCHING_FORMULAS_HK2;
+  const formulaDeck = new ShuffleDeck(formulaPool, rng);
+  const baseFormula = formulaDeck.next();
+  const kindDeck = new ShuffleDeck<MatchingPairKind>(baseFormula, rng);
+  const visualItemDeck = new ShuffleDeck<CountingItemType>(MATCHING_ITEMS, rng);
 
   const pairs: MatchingPair[] = [];
   let usedClockCount = 0;
@@ -152,11 +281,22 @@ export function generateMatchingSet(options: GeneratorOptions): MatchingGameSet 
     let right: MatchingCard;
     let explainText: string;
 
-    // Assign varied pair kinds while ensuring distinct left/right displays
-    const canClock = semester !== 'hk1' && v >= 1 && v <= 12 && usedClockCount < 1;
+    const desiredKind = kindDeck.next();
+    const canClock = semester !== 'hk1' && v >= 1 && v <= 12 && usedClockCount < 2;
     const canCount = v >= 2 && v <= 10 && usedCountingCount < 2;
 
-    if (canClock && i === 1) {
+    let kind: MatchingPairKind = desiredKind;
+    if (kind === 'clock_hour' && !canClock) {
+      kind = level !== 'truong' ? 'expr_expr' : 'expr_num';
+    }
+    if (kind === 'count_num' && !canCount) {
+      kind = 'word_num';
+    }
+    if (kind === 'expr_expr' && level === 'truong') {
+      kind = 'expr_num';
+    }
+
+    if (kind === 'clock_hour') {
       usedClockCount++;
       left = {
         id: uid('mcL', rng),
@@ -172,9 +312,9 @@ export function generateMatchingSet(options: GeneratorOptions): MatchingGameSet 
         numericValue: v,
       };
       explainText = `Kim ngắn chỉ số ${v}, kim dài chỉ số 12 là ${v} giờ.`;
-    } else if (canCount && (i === 0 || (level === 'truong' && i === 2))) {
+    } else if (kind === 'count_num') {
       usedCountingCount++;
-      const itemType = pick(rng, MATCHING_ITEMS);
+      const itemType = visualItemDeck.next();
       left = {
         id: uid('mcL', rng),
         pairId,
@@ -189,8 +329,7 @@ export function generateMatchingSet(options: GeneratorOptions): MatchingGameSet 
         numericValue: v,
       };
       explainText = `Đếm trong hình có đúng ${v} hình.`;
-    } else if (i % 4 === 2) {
-      // Vietnamese word <-> number
+    } else if (kind === 'word_num') {
       const word = capitalizeFirst(numberToVietnamese(v));
       left = {
         id: uid('mcL', rng),
@@ -205,8 +344,7 @@ export function generateMatchingSet(options: GeneratorOptions): MatchingGameSet 
         numericValue: v,
       };
       explainText = `"${word}" viết bằng chữ số là ${v}.`;
-    } else if (level !== 'truong' && i % 3 === 0) {
-      // Expression <-> Expression
+    } else if (kind === 'expr_expr') {
       const expr1 = buildExpressionForValue(rng, v, maxN);
       const expr2 = buildExpressionForValue(rng, v, maxN, expr1);
       left = {
@@ -223,7 +361,6 @@ export function generateMatchingSet(options: GeneratorOptions): MatchingGameSet 
       };
       explainText = `Cả hai phép tính ${expr1} và ${expr2} đều có kết quả bằng ${v}.`;
     } else {
-      // Expression <-> Number
       const expr = buildExpressionForValue(rng, v, maxN);
       left = {
         id: uid('mcL', rng),
@@ -276,8 +413,10 @@ export function generateSortingGrid(options: GeneratorOptions): SortingGameSet {
   const isHk1 = semester === 'hk1';
   const itemCount = isHk1 ? 9 : level === 'truong' ? 9 : level === 'quoc_gia' ? 16 : 12;
   const gridCols: 3 | 4 = itemCount === 9 ? 3 : 4;
-  const direction: 'asc' | 'desc' =
-    level === 'truong' ? (rng() < 0.65 ? 'asc' : 'desc') : rng() < 0.5 ? 'asc' : 'desc';
+  const direction: 'asc' | 'desc' = pickAlternatingDirection(
+    rng,
+    options.recentHistory?.lastSortDirection,
+  );
 
   const baseMax = maxRangeFor(semester, level);
   const effectiveMax = isHk1 ? 10 : Math.max(baseMax, itemCount + 3);
@@ -304,7 +443,6 @@ export function generateSortingGrid(options: GeneratorOptions): SortingGameSet {
         explainText = `Tính ${expr} = ${v} cm.`;
       }
     } else if (isHk1) {
-      // Scale difficulty across levels in HK1 while keeping all values in 0..10
       const exprRatio = level === 'truong' ? 0.4 : level === 'huyen' ? 0.65 : 0.8;
       if (level !== 'truong' && idx % 4 === 3) {
         const word = capitalizeFirst(numberToVietnamese(v));
@@ -364,40 +502,39 @@ export function generateSortingGrid(options: GeneratorOptions): SortingGameSet {
 
 export function generateAdventureSet(options: GeneratorOptions): Question[] {
   const rng = createRng(options.seed);
+  const state = createSetBuilderState(rng, options);
   const topics: TopicId[] =
     options.semester === 'hk1'
-      ? [1, 2, 3, 4, 6, 7, 1, 2, 6, 8]
+      ? [1, 2, 3, 4, 5, 6, 7, 1, 2, 8]
       : [1, 2, 3, 4, 5, 6, 7, 2, 5, 8];
 
-  return topics.map((topic) =>
-    generateTopicQuestionInternal(topic, options, rng, 'multiple_choice'),
-  );
+  return topics.map((topic) => drawNextUniqueQuestion(state, topic, options, 'multiple_choice'));
 }
 
 export function generateTreasureSet(options: GeneratorOptions): Question[] {
   const rng = createRng(options.seed);
+  const state = createSetBuilderState(rng, options);
   const topics: TopicId[] =
     options.semester === 'hk1'
       ? [1, 2, 4, 6, 7, 2, 4, 6, 7, 8]
       : [1, 2, 4, 5, 6, 7, 5, 4, 6, 8];
 
-  return topics.map((topic) =>
-    generateTopicQuestionInternal(topic, options, rng, 'number_input'),
-  );
+  return topics.map((topic) => drawNextUniqueQuestion(state, topic, options, 'number_input'));
 }
 
 export function generateMixedFinalSet(options: GeneratorOptions): Question[] {
   const rng = createRng(options.seed);
+  const state = createSetBuilderState(rng, options);
   const mcTopics: TopicId[] =
-    options.semester === 'hk1' ? [1, 3, 4, 7, 8] : [1, 3, 5, 7, 8];
+    options.semester === 'hk1' ? [1, 3, 4, 5, 8] : [1, 3, 5, 7, 8];
   const inputTopics: TopicId[] =
     options.semester === 'hk1' ? [2, 4, 6, 2, 7] : [2, 4, 5, 6, 8];
 
   const mcQuestions = mcTopics.map((t) =>
-    generateTopicQuestionInternal(t, options, rng, 'multiple_choice'),
+    drawNextUniqueQuestion(state, t, options, 'multiple_choice'),
   );
   const inputQuestions = inputTopics.map((t) =>
-    generateTopicQuestionInternal(t, options, rng, 'number_input'),
+    drawNextUniqueQuestion(state, t, options, 'number_input'),
   );
 
   // Interleave 5 MC + 5 number_input smoothly
@@ -411,15 +548,16 @@ export function generateMixedFinalSet(options: GeneratorOptions): Question[] {
 
 export function generatePracticeSet(options: GeneratorOptions & { count: number }): Question[] {
   const rng = createRng(options.seed);
+  const state = createSetBuilderState(rng, options);
   const count = Math.max(1, options.count || 10);
   const defaultTopics: TopicId[] =
-    options.semester === 'hk1' ? [1, 2, 3, 4, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8];
+    options.semester === 'hk1' ? [1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8];
 
   const questions: Question[] = [];
   for (let i = 0; i < count; i++) {
     const topic = options.topic ?? defaultTopics[i % defaultTopics.length];
     const forceType = i % 4 === 3 && topic !== 3 ? 'number_input' : undefined;
-    questions.push(generateTopicQuestionInternal(topic, options, rng, forceType));
+    questions.push(drawNextUniqueQuestion(state, topic, options, forceType));
   }
   return questions;
 }
@@ -434,7 +572,7 @@ export function generateWorksheet(
     config.topics.length > 0
       ? config.topics
       : config.semester === 'hk1'
-        ? [1, 2, 3, 4, 6, 7, 8]
+        ? [1, 2, 3, 4, 5, 6, 7, 8]
         : [1, 2, 3, 4, 5, 6, 7, 8];
 
   const effectiveAllowCarryOver10 = Boolean(allowCarryOver10 && config.semester !== 'hk1');
@@ -444,17 +582,21 @@ export function generateWorksheet(
     allowCarryOver10: effectiveAllowCarryOver10,
     highlightKeywords: true,
   };
+  const state = createSetBuilderState(rng, genOpts);
 
   const questions: Question[] = [];
   for (let i = 0; i < count; i++) {
     const topic = topics[i % topics.length];
-    let q = generateTopicQuestionInternal(topic, genOpts, rng);
+    let q = drawNextUniqueQuestion(state, topic, genOpts);
     if (!config.includeVisuals && q.visualPayload) {
-      // Try a few times to get a text-only question for compact printouts
       for (let retry = 0; retry < 6; retry++) {
-        const cand = generateTopicQuestionInternal(topic, genOpts, rng);
-        if (!cand.visualPayload) {
-          q = cand;
+        const cand = generateTopicQuestionInternal(topic, genOpts, rng, undefined, {
+          contextSession: state.contextSession,
+        });
+        if (!cand.visualPayload && !state.uniqueCtx.sessionExact.has(cand.exactFingerprint!)) {
+          state.uniqueCtx.sessionExact.add(cand.exactFingerprint!);
+          state.uniqueCtx.sessionSkeleton.add(cand.skeletonKey!);
+          q = balanceMcqOptions(cand, rng, state.recentCorrectPositions);
           break;
         }
       }
@@ -543,29 +685,32 @@ export function createMistakeQuestionFromPair(
     !isVisualPlaceholderLabel(wrongCardDisplay) &&
     wrongCardDisplay.trim() !== targetCard.display.trim();
 
-  return {
-    id: uid('msq_pair', rng),
-    topic: 2,
-    semester,
-    level,
-    promptText,
-    highlightKeywords: ['BẰNG'],
-    visualPayload,
-    answerType: 'multiple_choice',
-    correctAnswer: targetCard.display,
-    options: buildStringOptions(rng, targetCard.display, distractorPool, 4),
-    trapTag: pair.trapTag,
-    kidExplanationSteps: [
-      pair.explainText,
-      `Giá trị đúng là ${pair.numericValue}, khớp với đáp án "${targetCard.display}".`,
-      showWrongInStep
-        ? `Lưu ý: "${wrongCardDisplay}" không có cùng giá trị với ${promptRef}.`
-        : 'Hãy tính thật cẩn thận từng thẻ trước khi ghép đôi nhé!',
-    ],
-    hintText: promptCard.subVisual
-      ? 'Quan sát thật kĩ hình bên dưới rồi chọn đáp án có giá trị bằng với hình đó.'
-      : `Tính giá trị của "${promptCard.display}" rồi tìm đáp án có kết quả giống hệt.`,
-  };
+  return attachDiversityMetadata(
+    {
+      id: uid('msq_pair', rng),
+      topic: 2,
+      semester,
+      level,
+      promptText,
+      highlightKeywords: ['BẰNG'],
+      visualPayload,
+      answerType: 'multiple_choice',
+      correctAnswer: targetCard.display,
+      options: buildStringOptions(rng, targetCard.display, distractorPool, 4),
+      trapTag: pair.trapTag,
+      kidExplanationSteps: [
+        pair.explainText,
+        `Giá trị đúng là ${pair.numericValue}, khớp với đáp án "${targetCard.display}".`,
+        showWrongInStep
+          ? `Lưu ý: "${wrongCardDisplay}" không có cùng giá trị với ${promptRef}.`
+          : 'Hãy tính thật cẩn thận từng thẻ trước khi ghép đôi nhé!',
+      ],
+      hintText: promptCard.subVisual
+        ? 'Quan sát thật kĩ hình bên dưới rồi chọn đáp án có giá trị bằng với hình đó.'
+        : `Tính giá trị của "${promptCard.display}" rồi tìm đáp án có kết quả giống hệt.`,
+    },
+    'msq_pair',
+  );
 }
 
 export function createMistakeQuestionFromSorting(
@@ -588,28 +733,31 @@ export function createMistakeQuestionFromSorting(
       ? `Vì ${expectedItem.numericValue} < ${clickedItem.numericValue} nên khi xếp TĂNG DẦN phải chọn "${expectedItem.display}" trước.`
       : `Vì ${expectedItem.numericValue} > ${clickedItem.numericValue} nên khi xếp GIẢM DẦN phải chọn "${expectedItem.display}" trước.`;
 
-  return {
-    id: uid('msq_sort', rng),
-    topic: 3,
-    semester,
-    level,
-    promptText: `Khi sắp xếp theo thứ tự ${dirLabel}, giữa "${expectedItem.display}" và "${wrongDisplay}", giá trị nào cần chọn TRƯỚC?`,
-    highlightKeywords: kw({ semester, level, highlightKeywords: true }, [
-      direction === 'asc' ? 'TĂNG DẦN' : 'GIẢM DẦN',
-      'TRƯỚC',
-    ]),
-    answerType: 'multiple_choice',
-    correctAnswer: correctDisplay,
-    options: shuffle(rng, [correctDisplay, wrongDisplay]),
-    trapTag: 'nham_tang_giam',
-    kidExplanationSteps: [
-      `Tính giá trị từng ô: "${expectedItem.display}" = ${expectedItem.numericValue} (${expectedItem.explainText})`,
-      `Ô còn lại: "${wrongDisplay}" = ${clickedItem.numericValue} (${clickedItem.explainText})`,
-      compText,
-    ],
-    hintText:
-      direction === 'asc'
-        ? 'Sắp xếp TĂNG DẦN nghĩa là chọn giá trị BÉ hơn trước!'
-        : 'Sắp xếp GIẢM DẦN nghĩa là chọn giá trị LỚN hơn trước!',
-  };
+  return attachDiversityMetadata(
+    {
+      id: uid('msq_sort', rng),
+      topic: 3,
+      semester,
+      level,
+      promptText: `Khi sắp xếp theo thứ tự ${dirLabel}, giữa "${expectedItem.display}" và "${wrongDisplay}", giá trị nào cần chọn TRƯỚC?`,
+      highlightKeywords: kw({ semester, level, highlightKeywords: true }, [
+        direction === 'asc' ? 'TĂNG DẦN' : 'GIẢM DẦN',
+        'TRƯỚC',
+      ]),
+      answerType: 'multiple_choice',
+      correctAnswer: correctDisplay,
+      options: shuffle(rng, [correctDisplay, wrongDisplay]),
+      trapTag: 'nham_tang_giam',
+      kidExplanationSteps: [
+        `Tính giá trị từng ô: "${expectedItem.display}" = ${expectedItem.numericValue} (${expectedItem.explainText})`,
+        `Ô còn lại: "${wrongDisplay}" = ${clickedItem.numericValue} (${clickedItem.explainText})`,
+        compText,
+      ],
+      hintText:
+        direction === 'asc'
+          ? 'Sắp xếp TĂNG DẦN nghĩa là chọn giá trị BÉ hơn trước!'
+          : 'Sắp xếp GIẢM DẦN nghĩa là chọn giá trị LỚN hơn trước!',
+    },
+    'msq_sort',
+  );
 }

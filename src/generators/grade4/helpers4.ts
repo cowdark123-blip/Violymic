@@ -1,31 +1,80 @@
 import type { GeneratorOptions } from '../../contracts';
-import type { AnswerType, Fraction } from '../../types';
+import type { AnswerType, Fraction, Question } from '../../types';
 import { compareFrac, formatFrac, simplify } from '../../utils/fraction';
+import {
+  CONTEXT_OBJECTS,
+  FAMILY_ROLES,
+  PARAPHRASE_POOLS,
+  VIETNAMESE_NAMES,
+  createContextSession,
+  type ContextObject,
+  type ContextObjectCategory,
+  type ContextSession,
+  type ParaphrasePoolKey,
+} from '../contextBank';
+import { attachDiversityMetadata } from '../diversity';
 import { pick, pickDistinct, shuffle, type Rng } from '../rng';
 import { formatViNumber } from '../vietnameseNumbers';
 
 export type ForceAnswerType4 = AnswerType | 'any_input';
 
-export const STUDENT_NAMES_4 = [
-  'An',
-  'Bình',
-  'Chi',
-  'Dũng',
-  'Gia Huy',
-  'Hà My',
-  'Khánh Linh',
-  'Minh Quân',
-  'Ngọc Ánh',
-  'Tuấn Kiệt',
-] as const;
+export const STUDENT_NAMES_4 = VIETNAMESE_NAMES;
 
-export function pickStudentName(rng: Rng): string {
-  return pick(rng, STUDENT_NAMES_4);
+export function pickStudentName(rng: Rng, ctxSession?: ContextSession): string {
+  return ctxSession ? ctxSession.nextName() : pick(rng, VIETNAMESE_NAMES);
 }
 
-export function pickTwoStudents(rng: Rng): [string, string] {
-  const pair = pickDistinct(rng, STUDENT_NAMES_4, 2);
+export function pickTwoStudents(rng: Rng, ctxSession?: ContextSession): [string, string] {
+  if (ctxSession) {
+    const pair = ctxSession.nextDistinctNames(2);
+    return [pair[0], pair[1]];
+  }
+  const pair = pickDistinct(rng, VIETNAMESE_NAMES, 2);
   return [pair[0], pair[1]];
+}
+
+export function pickFamilyRole4(rng: Rng, ctxSession?: ContextSession): string {
+  return ctxSession ? ctxSession.nextFamilyRole() : pick(rng, FAMILY_ROLES);
+}
+
+export function pickContextObject4(
+  rng: Rng,
+  ctxSession?: ContextSession,
+  category?: ContextObjectCategory,
+): ContextObject {
+  if (ctxSession) {
+    return ctxSession.nextObject(category);
+  }
+  const pool = category
+    ? CONTEXT_OBJECTS.filter((o) => o.category === category)
+    : CONTEXT_OBJECTS;
+  return pick(rng, pool.length > 0 ? pool : CONTEXT_OBJECTS);
+}
+
+export function pickPhrase4(
+  rng: Rng,
+  poolKey: ParaphrasePoolKey,
+  ctxSession?: ContextSession,
+): string {
+  return ctxSession
+    ? ctxSession.nextPhrase(poolKey)
+    : pick(rng, PARAPHRASE_POOLS[poolKey]);
+}
+
+export function ensureContextSession4(rng: Rng, ctxSession?: ContextSession): ContextSession {
+  return ctxSession ?? createContextSession(rng);
+}
+
+/**
+ * Attaches canonical diversity metadata (`templateId`, `exactFingerprint`, `skeletonKey`)
+ * to every generated Grade 4 question.
+ */
+export function finalizeQuestion4(
+  q: Question,
+  templateId: string,
+  customSkeleton?: string,
+): Question {
+  return attachDiversityMetadata(q, templateId, customSkeleton);
 }
 
 export function kw4(options: GeneratorOptions, keywords: string[]): string[] {
@@ -166,7 +215,12 @@ export function buildFractionOptions4(
 
   const tryAdd = (cand: Fraction) => {
     if (chosen.length >= 4) return;
-    if (!Number.isInteger(cand.num) || !Number.isInteger(cand.den) || cand.den <= 0 || cand.num < 0) {
+    if (
+      !Number.isInteger(cand.num) ||
+      !Number.isInteger(cand.den) ||
+      cand.den <= 0 ||
+      cand.num < 0
+    ) {
       return;
     }
     const s = simplify(cand);

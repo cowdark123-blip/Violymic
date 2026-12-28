@@ -285,6 +285,17 @@ export interface Question {
   trapTag?: TrapTag;
   kidExplanationSteps: string[];
   hintText: string;
+  /** Anti-repetition metadata (optional, backward compatible) */
+  templateId?: string;
+  exactFingerprint?: string;
+  skeletonKey?: string;
+}
+
+export interface RecentQuestionHistory {
+  exactFingerprints: string[];
+  skeletonKeys: string[];
+  templateIds: string[];
+  lastSortDirection?: 'asc' | 'desc';
 }
 
 export interface MatchingCard {
@@ -490,6 +501,7 @@ export interface GradeState {
   topicTiming: Record<TopicId, TopicTimingEntry>;
   mistakes: MistakeRecord[];
   examHistory: MockExamResult[];
+  recentHistory?: RecentQuestionHistory;
   updatedAt: number;
 }
 

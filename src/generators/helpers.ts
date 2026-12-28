@@ -1,6 +1,35 @@
 import type { GeneratorOptions } from '../contracts';
-import type { Level, Semester } from '../types';
+import type { Level, Question, Semester } from '../types';
+import { createContextSession, type ContextSession } from './contextBank';
+import { attachDiversityMetadata } from './diversity';
 import { pick, randInt, shuffle, type Rng } from './rng';
+
+export interface TopicGenContext {
+  preferredTemplateId?: string;
+  contextSession?: ContextSession;
+}
+
+export interface TemplateEntry {
+  id: string;
+  build: () => Question;
+}
+
+export function resolveContextSession(rng: Rng, ctx?: TopicGenContext): ContextSession {
+  return ctx?.contextSession ?? createContextSession(rng);
+}
+
+export function runTemplateEntry(
+  entries: readonly TemplateEntry[],
+  rng: Rng,
+  ctx?: TopicGenContext,
+): Question {
+  const chosen =
+    (ctx?.preferredTemplateId
+      ? entries.find((e) => e.id === ctx.preferredTemplateId)
+      : undefined) ?? pick(rng, entries);
+  const q = chosen.build();
+  return attachDiversityMetadata(q, q.templateId ?? chosen.id);
+}
 
 /**
  * Grade 1 GDPT 2018 no-carry addition check:

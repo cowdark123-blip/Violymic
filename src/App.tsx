@@ -49,6 +49,8 @@ import {
 import {
   addCoinsAndStars,
   addExamResult,
+  appendRecentHistory,
+  clearRecentHistory,
   getActiveGradeState,
   loadAppState,
   recordTopicAttempt,
@@ -213,6 +215,20 @@ export function App() {
     [handleUpdateSettings],
   );
 
+  const handleRecordRecentQuestions = useCallback(
+    (questions: readonly Question[], sortDirection?: 'asc' | 'desc') => {
+      if (questions.length === 0 && !sortDirection) return;
+      setAppState((prev) =>
+        appendRecentHistory(prev, questions, sortDirection, prev.activeGrade),
+      );
+    },
+    [],
+  );
+
+  const handleClearRecentHistory = useCallback(() => {
+    setAppState((prev) => clearRecentHistory(prev, prev.activeGrade));
+  }, []);
+
   const launchStandaloneMiniGame = useCallback(
     (gameType: GameType) => {
       const options = {
@@ -223,50 +239,63 @@ export function App() {
         allowDivisibilityRules: gradeState.settings.allowDivisibilityRules,
         requireSimplifiedFraction: gradeState.settings.requireSimplifiedFraction,
         highlightKeywords: gradeState.settings.highlightKeywords,
+        recentHistory: gradeState.recentHistory,
       };
 
       stopSpeech();
       window.scrollTo({ top: 0, behavior: 'auto' });
 
       if (gameType === 'matching') {
+        const data = generateMatchingSet(options);
         setStandaloneGame({
           gameType: 'matching',
           title: 'Cặp Bằng Nhau',
           grade: activeGrade,
-          data: generateMatchingSet(options),
+          data,
           outcome: null,
           reward: null,
         });
       } else if (gameType === 'sorting') {
+        const data = generateSortingGrid(options);
+        handleRecordRecentQuestions([], data.direction);
         setStandaloneGame({
           gameType: 'sorting',
           title: 'Sắp Xếp Tăng/Giảm Dần',
           grade: activeGrade,
-          data: generateSortingGrid(options),
+          data,
           outcome: null,
           reward: null,
         });
       } else if (gameType === 'adventure') {
+        const data = generateAdventureSet(options);
+        handleRecordRecentQuestions(data);
         setStandaloneGame({
           gameType: 'adventure',
           title: 'Vượt Chướng Ngại Vật',
           grade: activeGrade,
-          data: generateAdventureSet(options),
+          data,
           outcome: null,
           reward: null,
         });
       } else {
+        const data = generateTreasureSet(options);
+        handleRecordRecentQuestions(data);
         setStandaloneGame({
           gameType: 'treasure',
           title: 'Đi Tìm Kho Báu',
           grade: activeGrade,
-          data: generateTreasureSet(options),
+          data,
           outcome: null,
           reward: null,
         });
       }
     },
-    [activeGrade, gradeState.settings],
+    [
+      activeGrade,
+      gradeState.settings,
+      gradeState.recentHistory,
+      handleRecordRecentQuestions,
+    ],
   );
 
   const handleStandaloneMistake = useCallback(
@@ -414,6 +443,19 @@ export function App() {
         for (let i = 0; i < creditCount; i += 1) {
           next = recordTopicAttempt(next, defaultTopic, true, 1, Date.now(), g);
         }
+      }
+
+      const examMistakeQuestions = result.rounds.flatMap((r) =>
+        r.mistakes.map((m) => m.question),
+      );
+      const hadSortingRound = result.rounds.some((r) => r.gameType === 'sorting');
+      const nextSortDir: 'asc' | 'desc' | undefined = hadSortingRound
+        ? next.byGrade[g].recentHistory?.lastSortDirection === 'asc'
+          ? 'desc'
+          : 'asc'
+        : undefined;
+      if (examMistakeQuestions.length > 0 || nextSortDir) {
+        next = appendRecentHistory(next, examMistakeQuestions, nextSortDir, g);
       }
 
       return next;
@@ -768,6 +810,7 @@ export function App() {
             onPracticeActiveChange={setPracticeInProgress}
             onRecordAttempt={handlePracticeAttempt}
             onSessionComplete={handlePracticeSessionComplete}
+            onRecordRecentQuestions={handleRecordRecentQuestions}
             onToggleTts={handleToggleTts}
             onSwitchToHk2={() => handleChangeSemester('hk2')}
           />
@@ -809,6 +852,8 @@ export function App() {
             onOpenPrintWorksheet={(config, questions) =>
               setPrintPayload({ config, questions })
             }
+            onRecordRecentQuestions={handleRecordRecentQuestions}
+            onClearRecentHistory={handleClearRecentHistory}
           />
         )}
       </main>

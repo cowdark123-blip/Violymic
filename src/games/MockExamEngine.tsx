@@ -31,6 +31,7 @@ import {
   generateMixedFinalSet,
   generateSortingGrid,
   generateTreasureSet,
+  mergeIntoRecentHistory,
 } from '../generators';
 import type {
   MatchingGameSet,
@@ -38,6 +39,7 @@ import type {
   MockExamResult,
   MockExamRoundResult,
   Question,
+  RecentQuestionHistory,
   SortingGameSet,
 } from '../types';
 import { calculateExamReward, calculateMedalTitle } from '../utils/gamification';
@@ -70,6 +72,7 @@ function buildRoundPayloads(
     allowCarryOver10: boolean;
     allowDivisibilityRules: boolean;
     highlightKeywords: boolean;
+    recentHistory?: RecentQuestionHistory;
   },
 ): RoundPayload[] {
   const highlightKeywords =
@@ -81,6 +84,7 @@ function buildRoundPayloads(
     allowCarryOver10: opts.allowCarryOver10,
     allowDivisibilityRules: opts.allowDivisibilityRules,
     highlightKeywords,
+    recentHistory: opts.recentHistory,
   };
 
   return config.rounds.map((round) => {
@@ -138,11 +142,19 @@ function triggerExamFanfareConfetti(reducedMotionOverride: boolean): void {
   });
 }
 
-export const MockExamEngine: React.FC<MockExamEngineProps> = ({
+type MockExamEngineInternalProps = MockExamEngineProps & {
+  onRecordRecentQuestions?: (
+    questions: readonly Question[],
+    sortDirection?: 'asc' | 'desc',
+  ) => void;
+};
+
+export const MockExamEngine: React.FC<MockExamEngineInternalProps> = ({
   config,
   gradeState,
   onRoundComplete,
   onExamComplete,
+  onRecordRecentQuestions,
   onExit,
 }) => {
   const [attemptKey, setAttemptKey] = useState(0);
@@ -158,21 +170,54 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
   const finalResultRef = useRef<MockExamResult | null>(null);
   const roundResultsRef = useRef<MockExamRoundResult[]>([]);
   const elapsedRef = useRef(0);
+  const sessionRecentHistoryRef = useRef<RecentQuestionHistory | undefined>(
+    gradeState.recentHistory,
+  );
 
   const examHighlightKeywords =
     gradeState.settings.highlightKeywords &&
     (config.level === 'truong' || config.level === 'huyen');
 
-  const payloads = useMemo(
-    () =>
-      buildRoundPayloads(config, {
-        allowCarryOver10: gradeState.settings.allowCarryOver10,
-        allowDivisibilityRules: gradeState.settings.allowDivisibilityRules,
-        highlightKeywords: gradeState.settings.highlightKeywords,
-      }),
+  const payloads = useMemo(() => {
+    const built = buildRoundPayloads(config, {
+      allowCarryOver10: gradeState.settings.allowCarryOver10,
+      allowDivisibilityRules: gradeState.settings.allowDivisibilityRules,
+      highlightKeywords: gradeState.settings.highlightKeywords,
+      recentHistory: sessionRecentHistoryRef.current,
+    });
+    const generatedQuestions: Question[] = [];
+    let sortDirection: 'asc' | 'desc' | undefined;
+    for (const p of built) {
+      if (p.kind === 'adventure' || p.kind === 'treasure') {
+        generatedQuestions.push(...p.data);
+      } else if (p.kind === 'sorting') {
+        sortDirection = p.data.direction;
+      }
+    }
+    sessionRecentHistoryRef.current = mergeIntoRecentHistory(
+      sessionRecentHistoryRef.current,
+      generatedQuestions,
+      sortDirection,
+    );
+    return built;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config, attemptKey],
-  );
+  }, [config, attemptKey]);
+
+  useEffect(() => {
+    if (!onRecordRecentQuestions) return;
+    const generatedQuestions: Question[] = [];
+    let sortDirection: 'asc' | 'desc' | undefined;
+    for (const p of payloads) {
+      if (p.kind === 'adventure' || p.kind === 'treasure') {
+        generatedQuestions.push(...p.data);
+      } else if (p.kind === 'sorting') {
+        sortDirection = p.data.direction;
+      }
+    }
+    if (generatedQuestions.length > 0 || sortDirection) {
+      onRecordRecentQuestions(generatedQuestions, sortDirection);
+    }
+  }, [payloads, onRecordRecentQuestions]);
 
   const finalizeExam = useCallback(
     (collectedRounds: MockExamRoundResult[], finalElapsed: number) => {

@@ -69,6 +69,7 @@ export interface PracticePageProps {
     coins: number;
     stars: number;
   }) => void;
+  onRecordRecentQuestions?: (questions: readonly Question[]) => void;
   onToggleTts: () => void;
   onSwitchToHk2?: () => void;
 }
@@ -201,6 +202,7 @@ function buildTargetedQuestions(
       allowDivisibilityRules,
       requireSimplifiedFraction,
       highlightKeywords,
+      recentHistory: gradeState.recentHistory,
     });
     const matchesTrap =
       targetTraps.size === 0 || (q.trapTag !== undefined && targetTraps.has(q.trapTag));
@@ -220,6 +222,7 @@ function buildTargetedQuestions(
       allowDivisibilityRules,
       requireSimplifiedFraction,
       highlightKeywords,
+      recentHistory: gradeState.recentHistory,
     });
     result.push(q);
   }
@@ -235,6 +238,7 @@ export function PracticePage({
   onPracticeActiveChange,
   onRecordAttempt,
   onSessionComplete,
+  onRecordRecentQuestions,
   onToggleTts,
   onSwitchToHk2,
 }: PracticePageProps) {
@@ -296,6 +300,7 @@ export function PracticePage({
     consumedReqIdRef.current = targetedRequest.id;
 
     const generated = buildTargetedQuestions(targetedRequest, gradeState, activeGrade);
+    onRecordRecentQuestions?.(generated);
     setQuestions(generated);
     setSessionTitle(targetedRequest.title);
     setCurrentIndex(0);
@@ -317,7 +322,14 @@ export function PracticePage({
     questionStartRef.current = Date.now();
     setPhase('playing');
     onConsumeTargetedRequest();
-  }, [targetedRequest, gradeState, activeGrade, isGrade4, onConsumeTargetedRequest]);
+  }, [
+    targetedRequest,
+    gradeState,
+    activeGrade,
+    isGrade4,
+    onConsumeTargetedRequest,
+    onRecordRecentQuestions,
+  ]);
 
   // Live session timer
   useEffect(() => {
@@ -354,7 +366,9 @@ export function PracticePage({
       allowDivisibilityRules: settings.allowDivisibilityRules,
       requireSimplifiedFraction: settings.requireSimplifiedFraction,
       highlightKeywords: settings.highlightKeywords,
+      recentHistory: gradeState.recentHistory,
     });
+    onRecordRecentQuestions?.(generated);
     setQuestions(generated);
     setSessionTitle(getTopicMeta(activeGrade, topic).title);
     setCurrentIndex(0);

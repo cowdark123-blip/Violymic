@@ -1,17 +1,76 @@
 import type { GeneratorOptions } from '../../contracts';
 import type { BarChartVisualPayload, Question } from '../../types';
+import type { ContextSession } from '../contextBank';
 import { pick, randInt, shuffle, uid, type Rng } from '../rng';
 import { capitalizeFirst, formatViNumber } from '../vietnameseNumbers';
 import {
   buildNumericOptions4,
   buildStringOptions4,
+  finalizeQuestion4,
   kw4,
+  pickStudentName,
   shouldUseInput4,
   toRomanCentury,
   type ForceAnswerType4,
 } from './helpers4';
 
-/** Variant 1: Area unit conversion trap (1 m² = 100 dm² = 10 000 cm²) */
+const BAR_CHART_THEMES: ReadonlyArray<{
+  title: string;
+  unit: string;
+  groupNoun: string;
+  labels: string[];
+}> = [
+  {
+    title: 'Số sách mượn trong tuần của khối 4',
+    unit: 'quyển',
+    groupNoun: 'lớp',
+    labels: ['4A', '4B', '4C', '4D'],
+  },
+  {
+    title: 'Số cây xanh trồng được của các tổ',
+    unit: 'cây',
+    groupNoun: 'tổ',
+    labels: ['Tổ 1', 'Tổ 2', 'Tổ 3', 'Tổ 4'],
+  },
+  {
+    title: 'Số điểm 10 đạt được trong tháng',
+    unit: 'điểm 10',
+    groupNoun: 'tuần',
+    labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'],
+  },
+  {
+    title: 'Số chai nhựa tái chế thu gom được',
+    unit: 'chai',
+    groupNoun: 'tháng',
+    labels: ['Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
+  },
+  {
+    title: 'Số ly nước ép bán được cuối tuần',
+    unit: 'ly',
+    groupNoun: 'ngày',
+    labels: ['Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'],
+  },
+  {
+    title: 'Số học sinh tham gia câu lạc bộ thể thao',
+    unit: 'học sinh',
+    groupNoun: 'câu lạc bộ',
+    labels: ['Bóng đá', 'Cờ vua', 'Bơi lội', 'Cầu lông'],
+  },
+  {
+    title: 'Quãng đường chạy bộ rèn luyện sức khỏe',
+    unit: 'km',
+    groupNoun: 'tuần',
+    labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'],
+  },
+  {
+    title: 'Số bức tranh trưng bày tại triển lãm',
+    unit: 'bức tranh',
+    groupNoun: 'khối',
+    labels: ['Khối 2', 'Khối 3', 'Khối 4', 'Khối 5'],
+  },
+];
+
+/** Template 1: Area unit conversion trap (1 m² = 100 dm² = 10 000 cm²) */
 export function genAreaUnitTrap4(
   rng: Rng,
   options: GeneratorOptions,
@@ -20,7 +79,7 @@ export function genAreaUnitTrap4(
   const cases = [
     () => {
       const m2 = randInt(rng, 2, 9);
-      const dm2 = randInt(rng, 3, 9); // single digit to highlight 0-placeholder trap! (2 m² 5 dm² = 205 dm²)
+      const dm2 = randInt(rng, 3, 9);
       const ans = m2 * 100 + dm2;
       return {
         prompt: `Đổi đơn vị đo diện tích: ${m2} m² ${dm2} dm² = ... dm²`,
@@ -28,7 +87,7 @@ export function genAreaUnitTrap4(
         unit: 'dm²',
         wrongTrap: m2 * 10 + dm2,
         steps: [
-          `Nhớ quy tắc: 1 m² = 100 dm² (hai đơn vị diện tích liền kề gấp kém nhau 100 lần).`,
+          'Nhớ quy tắc: 1 m² = 100 dm² (hai đơn vị diện tích liền kề gấp kém nhau 100 lần).',
           `Đổi ${m2} m² = ${m2 * 100} dm².`,
           `Cộng thêm ${dm2} dm²: ${m2 * 100} + ${dm2} = ${formatViNumber(ans)} dm².`,
         ],
@@ -59,7 +118,7 @@ export function genAreaUnitTrap4(
         unit: 'cm²',
         wrongTrap: m2 * 100 + cm2,
         steps: [
-          `1 m² = 100 dm² = 10 000 cm².`,
+          '1 m² = 100 dm² = 10 000 cm².',
           `${m2} m² = ${formatViNumber(m2 * 10_000)} cm².`,
           `Vậy ${m2} m² ${cm2} cm² = ${formatViNumber(ans)} cm².`,
         ],
@@ -80,6 +139,20 @@ export function genAreaUnitTrap4(
         ],
       };
     },
+    () => {
+      const m2 = randInt(rng, 2, 9);
+      const cm2Total = m2 * 10_000;
+      return {
+        prompt: `Đổi đơn vị đo diện tích: ${formatViNumber(cm2Total)} cm² = ... m²`,
+        ans: m2,
+        unit: 'm²',
+        wrongTrap: m2 * 100,
+        steps: [
+          '1 m² = 10 000 cm², nên muốn đổi từ cm² sang m² ta chia cho 10 000.',
+          `${formatViNumber(cm2Total)} : 10 000 = ${m2} m².`,
+        ],
+      };
+    },
   ];
 
   const c = pick(rng, cases)();
@@ -87,57 +160,63 @@ export function genAreaUnitTrap4(
 
   if (useInput) {
     const answerType = forceAnswerType === 'number_input' ? 'number_input' : 'number_with_unit';
-    return {
-      id: uid('g4_t5_area_in', rng),
+    return finalizeQuestion4(
+      {
+        id: uid('g4_t5_area_in', rng),
+        grade: 4,
+        topic: 5,
+        semester: options.semester,
+        level: options.level,
+        promptText: c.prompt,
+        highlightKeywords: kw4(options, ['m²', 'dm²', 'cm²', 'mm²']),
+        answerType,
+        correctAnswer: String(c.ans),
+        unit: answerType === 'number_with_unit' ? c.unit : undefined,
+        trapTag: 'don_vi_dien_tich_100',
+        kidExplanationSteps: c.steps,
+        hintText: 'Mỗi đơn vị đo diện tích gấp 100 lần đơn vị bé hơn tiếp liền (1 m² = 100 dm², 1 dm² = 100 cm²).',
+      },
+      'g4_t5_area_unit',
+    );
+  }
+
+  const correctStr = `${formatViNumber(c.ans)} ${c.unit}`;
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_area_mc', rng),
       grade: 4,
       topic: 5,
       semester: options.semester,
       level: options.level,
-      promptText: c.prompt,
+      promptText: c.prompt.replace(/=\s*\.\.\.\s*\S+$/, 'bằng:'),
       highlightKeywords: kw4(options, ['m²', 'dm²', 'cm²', 'mm²']),
-      answerType,
-      correctAnswer: String(c.ans),
-      unit: answerType === 'number_with_unit' ? c.unit : undefined,
+      answerType: 'multiple_choice',
+      correctAnswer: correctStr,
+      options: buildNumericOptions4(
+        rng,
+        c.ans,
+        [c.wrongTrap, c.ans + 10, c.ans * 10 <= 999_999 ? c.ans * 10 : c.ans + 100],
+        1,
+        999_999,
+        (v) => `${formatViNumber(v)} ${c.unit}`,
+      ),
       trapTag: 'don_vi_dien_tich_100',
       kidExplanationSteps: c.steps,
-      hintText: 'Mỗi đơn vị đo diện tích gấp 100 lần đơn vị bé hơn tiếp liền (1 m² = 100 dm², 1 dm² = 100 cm²).',
-    };
-  }
-
-  const correctStr = `${formatViNumber(c.ans)} ${c.unit}`;
-  return {
-    id: uid('g4_t5_area_mc', rng),
-    grade: 4,
-    topic: 5,
-    semester: options.semester,
-    level: options.level,
-    promptText: c.prompt.replace(/=\s*\.\.\.\s*\S+$/, 'bằng:'),
-    highlightKeywords: kw4(options, ['m²', 'dm²', 'cm²', 'mm²']),
-    answerType: 'multiple_choice',
-    correctAnswer: correctStr,
-    options: buildNumericOptions4(
-      rng,
-      c.ans,
-      [c.wrongTrap, c.ans + 10, c.ans * 10 <= 999_999 ? c.ans * 10 : c.ans + 100],
-      1,
-      999_999,
-      (v) => `${formatViNumber(v)} ${c.unit}`,
-    ),
-    trapTag: 'don_vi_dien_tich_100',
-    kidExplanationSteps: c.steps,
-    hintText: 'Cẩn thận bẫy đổi diện tích: nhân 100 cho mỗi bậc (không phải nhân 10!).',
-  };
+      hintText: 'Cẩn thận bẫy đổi diện tích: nhân 100 cho mỗi bậc (không phải nhân 10!).',
+    },
+    'g4_t5_area_unit',
+  );
 }
 
-/** Variant 2: Mixed-unit mass & time conversions and arithmetic */
-export function genMixedUnitArithmetic4(
+/** Template 2: Mixed-unit mass conversions & arithmetic */
+function genMassConversion(
   rng: Rng,
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
   const cases = [
     () => {
-      const tan = randInt(rng, 1, 5);
+      const tan = randInt(rng, 1, 6);
       const ta = randInt(rng, 1, 8);
       const addKg = randInt(rng, 2, 9) * 100;
       const ans = tan * 1_000 + ta * 100 + addKg;
@@ -167,13 +246,90 @@ export function genMixedUnitArithmetic4(
         wrongTrap: ta * 10 + yen - subKg > 0 ? ta * 10 + yen - subKg : ans + 100,
         keywords: ['tạ', 'yến', 'kg'],
         steps: [
-          `Đổi ra kg: 1 tạ = 100 kg, 1 yến = 10 kg.`,
+          'Đổi ra kg: 1 tạ = 100 kg, 1 yến = 10 kg.',
           `${ta} tạ ${yen} yến = ${ta * 100 + yen * 10} kg.`,
           `Trừ đi ${subKg} kg: ${ta * 100 + yen * 10} - ${subKg} = ${ans} kg.`,
         ],
         hint: 'Nhớ bảng đơn vị khối lượng: tấn – tạ – yến – kg (mỗi bậc gấp 10 lần).',
       };
     },
+    () => {
+      const kg = randInt(rng, 2, 8);
+      const g = randInt(rng, 1, 9) * 50;
+      const ans = kg * 1_000 + g;
+      return {
+        prompt: `Đổi đơn vị khối lượng: ${kg} kg ${g} g = ... g`,
+        ans,
+        unit: 'g',
+        wrongTrap: kg * 100 + g,
+        keywords: ['kg', 'g'],
+        steps: [
+          `Vì 1 kg = 1 000 g nên ${kg} kg = ${formatViNumber(kg * 1_000)} g.`,
+          `Tổng cộng: ${formatViNumber(kg * 1_000)} + ${g} = ${formatViNumber(ans)} g.`,
+        ],
+        hint: '1 kg = 1 000 g.',
+      };
+    },
+  ];
+
+  const c = pick(rng, cases)();
+  const useInput = shouldUseInput4(rng, forceAnswerType, 0.55);
+
+  if (useInput) {
+    const answerType = forceAnswerType === 'number_input' ? 'number_input' : 'number_with_unit';
+    return finalizeQuestion4(
+      {
+        id: uid('g4_t5_mass_in', rng),
+        grade: 4,
+        topic: 5,
+        semester: options.semester,
+        level: options.level,
+        promptText: c.prompt,
+        highlightKeywords: kw4(options, c.keywords),
+        answerType,
+        correctAnswer: String(c.ans),
+        unit: answerType === 'number_with_unit' ? c.unit : undefined,
+        kidExplanationSteps: c.steps,
+        hintText: c.hint,
+      },
+      'g4_t5_mass_conv',
+    );
+  }
+
+  const correctStr = `${formatViNumber(c.ans)} ${c.unit}`;
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_mass_mc', rng),
+      grade: 4,
+      topic: 5,
+      semester: options.semester,
+      level: options.level,
+      promptText: c.prompt.replace(/=\s*\.\.\.\s*\S+$/, 'bằng:'),
+      highlightKeywords: kw4(options, c.keywords),
+      answerType: 'multiple_choice',
+      correctAnswer: correctStr,
+      options: buildNumericOptions4(
+        rng,
+        c.ans,
+        [c.wrongTrap, c.ans + 10, Math.max(1, c.ans - 10)],
+        1,
+        999_999,
+        (v) => `${formatViNumber(v)} ${c.unit}`,
+      ),
+      kidExplanationSteps: c.steps,
+      hintText: c.hint,
+    },
+    'g4_t5_mass_conv',
+  );
+}
+
+/** Template 3: Mixed-unit time conversions & arithmetic */
+function genTimeConversion(
+  rng: Rng,
+  options: GeneratorOptions,
+  forceAnswerType?: ForceAnswerType4,
+): Question {
+  const cases = [
     () => {
       const gio = randInt(rng, 2, 5);
       const phut = randInt(rng, 10, 45);
@@ -193,13 +349,30 @@ export function genMixedUnitArithmetic4(
       };
     },
     () => {
-      const fracCases: Array<{ label: string; totalUnit: string; targetUnit: string; val: number; explain: string }> = [
-        { label: '1/4 giờ', totalUnit: 'giờ', targetUnit: 'phút', val: 15, explain: '60 : 4 = 15 phút' },
-        { label: '1/3 giờ', totalUnit: 'giờ', targetUnit: 'phút', val: 20, explain: '60 : 3 = 20 phút' },
-        { label: '1/5 giờ', totalUnit: 'giờ', targetUnit: 'phút', val: 12, explain: '60 : 5 = 12 phút' },
-        { label: '1/2 ngày', totalUnit: 'ngày', targetUnit: 'giờ', val: 12, explain: '24 : 2 = 12 giờ' },
-        { label: '1/4 ngày', totalUnit: 'ngày', targetUnit: 'giờ', val: 6, explain: '24 : 4 = 6 giờ' },
-        { label: '1/5 phút', totalUnit: 'phút', targetUnit: 'giây', val: 12, explain: '60 : 5 = 12 giây' },
+      const phut = randInt(rng, 2, 6);
+      const giay = randInt(rng, 10, 50);
+      const ans = phut * 60 + giay;
+      return {
+        prompt: `Đổi đơn vị thời gian: ${phut} phút ${giay} giây = ... giây`,
+        ans,
+        unit: 'giây',
+        wrongTrap: phut * 100 + giay,
+        keywords: ['phút', 'giây'],
+        steps: [
+          `Vì 1 phút = 60 giây nên ${phut} phút = ${phut * 60} giây.`,
+          `Cộng thêm ${giay} giây: ${phut * 60} + ${giay} = ${ans} giây.`,
+        ],
+        hint: '1 phút = 60 giây.',
+      };
+    },
+    () => {
+      const fracCases: Array<{ label: string; targetUnit: string; val: number; explain: string }> = [
+        { label: '1/4 giờ', targetUnit: 'phút', val: 15, explain: '60 : 4 = 15 phút' },
+        { label: '1/3 giờ', targetUnit: 'phút', val: 20, explain: '60 : 3 = 20 phút' },
+        { label: '1/5 giờ', targetUnit: 'phút', val: 12, explain: '60 : 5 = 12 phút' },
+        { label: '1/2 ngày', targetUnit: 'giờ', val: 12, explain: '24 : 2 = 12 giờ' },
+        { label: '1/4 ngày', targetUnit: 'giờ', val: 6, explain: '24 : 4 = 6 giờ' },
+        { label: '1/5 phút', targetUnit: 'giây', val: 12, explain: '60 : 5 = 12 giây' },
       ];
       const fc = pick(rng, fracCases);
       const extra = randInt(rng, 5, 25);
@@ -224,55 +397,75 @@ export function genMixedUnitArithmetic4(
 
   if (useInput) {
     const answerType = forceAnswerType === 'number_input' ? 'number_input' : 'number_with_unit';
-    return {
-      id: uid('g4_t5_mix_in', rng),
+    return finalizeQuestion4(
+      {
+        id: uid('g4_t5_time_in', rng),
+        grade: 4,
+        topic: 5,
+        semester: options.semester,
+        level: options.level,
+        promptText: c.prompt,
+        highlightKeywords: kw4(options, c.keywords),
+        answerType,
+        correctAnswer: String(c.ans),
+        unit: answerType === 'number_with_unit' ? c.unit : undefined,
+        kidExplanationSteps: c.steps,
+        hintText: c.hint,
+      },
+      'g4_t5_time_conv',
+    );
+  }
+
+  const correctStr = `${formatViNumber(c.ans)} ${c.unit}`;
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_time_mc', rng),
       grade: 4,
       topic: 5,
       semester: options.semester,
       level: options.level,
-      promptText: c.prompt,
+      promptText: c.prompt.replace(/=\s*\.\.\.\s*\S+$/, 'bằng:'),
       highlightKeywords: kw4(options, c.keywords),
-      answerType,
-      correctAnswer: String(c.ans),
-      unit: answerType === 'number_with_unit' ? c.unit : undefined,
+      answerType: 'multiple_choice',
+      correctAnswer: correctStr,
+      options: buildNumericOptions4(
+        rng,
+        c.ans,
+        [c.wrongTrap, c.ans + 10, Math.max(1, c.ans - 10)],
+        1,
+        999_999,
+        (v) => `${formatViNumber(v)} ${c.unit}`,
+      ),
       kidExplanationSteps: c.steps,
       hintText: c.hint,
-    };
-  }
-
-  const correctStr = `${formatViNumber(c.ans)} ${c.unit}`;
-  return {
-    id: uid('g4_t5_mix_mc', rng),
-    grade: 4,
-    topic: 5,
-    semester: options.semester,
-    level: options.level,
-    promptText: c.prompt.replace(/=\s*\.\.\.\s*\S+$/, 'bằng:'),
-    highlightKeywords: kw4(options, c.keywords),
-    answerType: 'multiple_choice',
-    correctAnswer: correctStr,
-    options: buildNumericOptions4(
-      rng,
-      c.ans,
-      [c.wrongTrap, c.ans + 10, Math.max(1, c.ans - 10)],
-      1,
-      999_999,
-      (v) => `${formatViNumber(v)} ${c.unit}`,
-    ),
-    kidExplanationSteps: c.steps,
-    hintText: c.hint,
-  };
+    },
+    'g4_t5_time_conv',
+  );
 }
 
-/** Variant 3: Century from year (Trap: nam_tron_tram_the_ki) */
-export function genCenturyTrap4(
+/** Exported combined mixed-unit helper for Topic 8 */
+export function genMixedUnitArithmetic4(
   rng: Rng,
   options: GeneratorOptions,
+  forceAnswerType?: ForceAnswerType4,
 ): Question {
-  // Include round-century years heavily to train the classic Violympic trap
+  return rng() < 0.5
+    ? genMassConversion(rng, options, forceAnswerType)
+    : genTimeConversion(rng, options, forceAnswerType);
+}
+
+/** Template 4: Century from year (XV–XXI, round centuries + start-of-century, Trap: nam_tron_tram_the_ki) */
+export function genCenturyTrap4(rng: Rng, options: GeneratorOptions): Question {
   const roundCenturyYears = [1500, 1600, 1700, 1800, 1900, 2000];
-  const boundaryYears = [1501, 1601, 1701, 1801, 1901, 2001, 1945, 1975, 2024, 2026];
-  const year = rng() < 0.6 ? pick(rng, roundCenturyYears) : pick(rng, boundaryYears);
+  const startYears = [1401, 1501, 1601, 1701, 1801, 1901, 2001];
+  const regularYears = [1428, 1558, 1698, 1789, 1858, 1911, 1945, 1975, 2018, 2024, 2026];
+  const bucket = rng();
+  const year =
+    bucket < 0.45
+      ? pick(rng, roundCenturyYears)
+      : bucket < 0.72
+        ? pick(rng, startYears)
+        : pick(rng, regularYears);
   const century = Math.ceil(year / 100);
   const roman = toRomanCentury(century);
   const isRound = year % 100 === 0;
@@ -284,65 +477,92 @@ export function genCenturyTrap4(
   const wrongPrev = `Thế kỉ ${toRomanCentury(Math.max(1, century - 1))}`;
   const wrongExtra = `Thế kỉ ${toRomanCentury(century + 2)}`;
 
-  return {
-    id: uid('g4_t5_cent', rng),
-    grade: 4,
-    topic: 5,
-    semester: options.semester,
-    level: options.level,
-    promptText: `Năm ${year} thuộc thế kỉ nào?`,
-    highlightKeywords: kw4(options, [`Năm ${year}`, 'thế kỉ']),
-    answerType: 'multiple_choice',
-    correctAnswer: correctStr,
-    options: buildStringOptions4(rng, correctStr, [wrongNext, wrongPrev, wrongExtra]),
-    trapTag: 'nam_tron_tram_the_ki',
-    kidExplanationSteps: isRound
-      ? [
-          `Cẩn thận bẫy năm tròn trăm! Thế kỉ ${roman} kéo dài từ năm ${startYear} đến hết năm ${endYear}.`,
-          `Vì ${year} chia hết cho 100 nên năm ${year} là năm CUỐI CÙNG của thế kỉ ${roman} (không phải thế kỉ ${toRomanCentury(century + 1)}!).`,
-          `Đáp án đúng: ${correctStr}.`,
-        ]
-      : [
-          `Thế kỉ ${roman} kéo dài từ năm ${startYear} đến năm ${endYear}.`,
-          `Vì ${startYear} ≤ ${year} ≤ ${endYear} (tính nhanh: lấy số trăm là ${Math.floor(year / 100)} cộng thêm 1 = ${century}), nên năm ${year} thuộc ${correctStr}.`,
-        ],
-    hintText:
-      'Lưu ý: Năm tròn trăm (như 1900, 2000) là năm cuối của thế kỉ đó — KHÔNG cộng thêm 1!',
-  };
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_cent', rng),
+      grade: 4,
+      topic: 5,
+      semester: options.semester,
+      level: options.level,
+      promptText: `Năm ${year} thuộc thế kỉ nào?`,
+      highlightKeywords: kw4(options, [`Năm ${year}`, 'thế kỉ']),
+      answerType: 'multiple_choice',
+      correctAnswer: correctStr,
+      options: buildStringOptions4(rng, correctStr, [wrongNext, wrongPrev, wrongExtra]),
+      trapTag: 'nam_tron_tram_the_ki',
+      kidExplanationSteps: isRound
+        ? [
+            `Cẩn thận bẫy năm tròn trăm! Thế kỉ ${roman} kéo dài từ năm ${startYear} đến hết năm ${endYear}.`,
+            `Vì ${year} chia hết cho 100 nên năm ${year} là năm CUỐI CÙNG của thế kỉ ${roman} (không phải thế kỉ ${toRomanCentury(century + 1)}!).`,
+            `Đáp án đúng: ${correctStr}.`,
+          ]
+        : [
+            `Thế kỉ ${roman} kéo dài từ năm ${startYear} đến năm ${endYear}.`,
+            `Vì ${startYear} ≤ ${year} ≤ ${endYear} (tính nhanh: lấy số trăm là ${Math.floor(year / 100)} cộng thêm 1 = ${century}), nên năm ${year} thuộc ${correctStr}.`,
+          ],
+      hintText:
+        'Lưu ý: Năm tròn trăm (như 1900, 2000) là năm cuối của thế kỉ đó — KHÔNG cộng thêm 1!',
+    },
+    'g4_t5_century_forward',
+  );
 }
 
-/** Variant 4: BarChartVisualPayload reading (max/min/total/diff/exact integer average) */
-function genBarChartQuestion(
+/** Template 5: Reverse Century ("Năm nào dưới đây thuộc thế kỉ XVIII?") covering XIV–XXI */
+function genCenturyReverse(rng: Rng, options: GeneratorOptions): Question {
+  const century = pick(rng, [14, 15, 16, 17, 18, 19, 20, 21]);
+  const roman = toRomanCentury(century);
+  const startYear = (century - 1) * 100 + 1;
+  const endYear = century * 100;
+
+  // Pick 1 valid year (often the round-century boundary year `endYear` or `startYear`!)
+  const validYear =
+    century <= 20 && rng() < 0.45
+      ? endYear
+      : rng() < 0.5
+        ? startYear
+        : randInt(rng, startYear + 5, Math.min(endYear - 5, 2026));
+
+  // Build 3 distractors strictly OUTSIDE [startYear, endYear]
+  const wrong1 = startYear - 1; // Previous round century! Classic trap (e.g. 1800 for XIX)
+  const wrong2 = endYear + 1; // Next century's first year! Classic trap (e.g. 1901 for XIX)
+  const wrong3 = century >= 16 ? startYear - randInt(rng, 25, 80) : endYear + randInt(rng, 25, 80);
+
+  const correctStr = `Năm ${validYear}`;
+  const opts = shuffle(rng, [validYear, wrong1, wrong2, wrong3].map((y) => `Năm ${y}`));
+
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_crev', rng),
+      grade: 4,
+      topic: 5,
+      semester: options.semester,
+      level: options.level,
+      promptText: `Năm nào dưới đây thuộc thế kỉ ${roman}?`,
+      highlightKeywords: kw4(options, [`thế kỉ ${roman}`]),
+      answerType: 'multiple_choice',
+      correctAnswer: correctStr,
+      options: opts,
+      trapTag: 'nam_tron_tram_the_ki',
+      kidExplanationSteps: [
+        `Thế kỉ ${roman} tính từ năm ${startYear} đến hết năm ${endYear}.`,
+        `Kiểm tra 4 đáp án, chỉ có ${correctStr} nằm trong khoảng từ ${startYear} đến ${endYear}.`,
+      ],
+      hintText: `Thế kỉ ${roman} gồm các năm từ ${startYear} đến ${endYear}.`,
+    },
+    'g4_t5_century_reverse',
+  );
+}
+
+/** Template 6: BarChartVisualPayload reading (8 everyday themes: max/min/total/diff) */
+function genBarChartRead(
   rng: Rng,
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
-  const topics = [
-    {
-      title: 'Số sách mượn trong tuần của khối 4',
-      unit: 'quyển',
-      groupNoun: 'lớp',
-      labels: ['4A', '4B', '4C', '4D'],
-    },
-    {
-      title: 'Số cây xanh trồng được của các tổ',
-      unit: 'cây',
-      groupNoun: 'tổ',
-      labels: ['Tổ 1', 'Tổ 2', 'Tổ 3', 'Tổ 4'],
-    },
-    {
-      title: 'Số điểm 10 đạt được trong tháng',
-      unit: 'điểm 10',
-      groupNoun: 'tuần',
-      labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'],
-    },
-  ];
-  const cfg = pick(rng, topics);
+  const cfg = pick(rng, BAR_CHART_THEMES);
   const colors = ['mint', 'sky', 'honey', 'peach'] as const;
-
-  // Generate 4 distinct values whose sum is guaranteed divisible by 4!
-  const baseAvg = randInt(rng, 18, 45);
-  const deltas = shuffle(rng, [-6, -2, 2, 6]); // sum = 0 -> exact integer average = baseAvg!
+  const baseAvg = randInt(rng, 18, 48);
+  const deltas = shuffle(rng, [-8, -2, 2, 8]);
   const values = deltas.map((d) => baseAvg + d);
   const bars = cfg.labels.map((label, idx) => ({
     label,
@@ -359,8 +579,8 @@ function genBarChartQuestion(
     forceAnswerType === 'number_input' ||
     forceAnswerType === 'number_with_unit' ||
     forceAnswerType === 'any_input'
-      ? pick(rng, ['average', 'total', 'diff'] as const)
-      : pick(rng, ['average', 'total', 'diff', 'max_label'] as const);
+      ? pick(rng, ['total', 'diff'] as const)
+      : pick(rng, ['total', 'diff', 'max_label', 'min_label'] as const);
 
   const visualPayload: BarChartVisualPayload = {
     kind: 'bar_chart',
@@ -369,127 +589,324 @@ function genBarChartQuestion(
     bars,
   };
 
-  if (qKind === 'max_label') {
-    const maxIdx = values.indexOf(maxVal);
-    const correctLabel = cfg.labels[maxIdx];
-    return {
-      id: uid('g4_t5_bar_max', rng),
-      grade: 4,
-      topic: 5,
-      semester: options.semester,
-      level: options.level,
-      promptText: `Quan sát biểu đồ cột "${cfg.title}". ${capitalizeFirst(cfg.groupNoun)} nào có số lượng NHIỀU NHẤT?`,
-      highlightKeywords: kw4(options, ['biểu đồ cột', 'NHIỀU NHẤT']),
-      visualPayload,
-      explainVisualPayload: { ...visualPayload, highlightMode: 'max' },
-      answerType: 'multiple_choice',
-      correctAnswer: correctLabel,
-      options: buildStringOptions4(rng, correctLabel, cfg.labels),
-      kidExplanationSteps: [
-        `Đọc số liệu từng cột: ${bars.map((b) => `${b.label}: ${b.value}`).join(', ')}.`,
-        `Cột cao nhất là ${correctLabel} với ${maxVal} ${cfg.unit}.`,
-      ],
-      hintText: 'Tìm cột cao nhất trên biểu đồ và đọc tên tương ứng ở trục ngang.',
-    };
+  if (qKind === 'max_label' || qKind === 'min_label') {
+    const isMax = qKind === 'max_label';
+    const targetVal = isMax ? maxVal : minVal;
+    const idx = values.indexOf(targetVal);
+    const correctLabel = cfg.labels[idx];
+    const word = isMax ? 'NHIỀU NHẤT' : 'ÍT NHẤT';
+    return finalizeQuestion4(
+      {
+        id: uid('g4_t5_bar_ext', rng),
+        grade: 4,
+        topic: 5,
+        semester: options.semester,
+        level: options.level,
+        promptText: `Quan sát biểu đồ cột "${cfg.title}". ${capitalizeFirst(cfg.groupNoun)} nào có số lượng ${word}?`,
+        highlightKeywords: kw4(options, ['biểu đồ cột', word]),
+        visualPayload,
+        explainVisualPayload: { ...visualPayload, highlightMode: isMax ? 'max' : 'min' },
+        answerType: 'multiple_choice',
+        correctAnswer: correctLabel,
+        options: buildStringOptions4(rng, correctLabel, cfg.labels),
+        kidExplanationSteps: [
+          `Đọc số liệu từng cột: ${bars.map((b) => `${b.label}: ${b.value}`).join(', ')}.`,
+          `Cột ${isMax ? 'cao nhất' : 'thấp nhất'} là ${correctLabel} với ${targetVal} ${cfg.unit}.`,
+        ],
+        hintText: `Tìm cột ${isMax ? 'cao nhất' : 'thấp nhất'} trên biểu đồ và đọc tên ở trục ngang.`,
+      },
+      'g4_t5_bar_read',
+    );
   }
 
-  let promptText = '';
-  let ans = 0;
-  let steps: string[] = [];
-  let explainVisualPayload: BarChartVisualPayload = visualPayload;
-
-  if (qKind === 'average') {
-    ans = baseAvg;
-    promptText = `Quan sát biểu đồ cột "${cfg.title}". Trung bình mỗi ${cfg.groupNoun} đạt bao nhiêu ${cfg.unit}?`;
-    steps = [
-      `Tổng số ${cfg.unit} của cả 4 ${cfg.groupNoun} là: ${values.join(' + ')} = ${sumVal} (${cfg.unit}).`,
-      `Trung bình mỗi ${cfg.groupNoun} đạt: ${sumVal} : 4 = ${baseAvg} (${cfg.unit}).`,
-    ];
-    explainVisualPayload = {
-      ...visualPayload,
-      highlightMode: 'average',
-      averageValue: baseAvg,
-    };
-  } else if (qKind === 'total') {
-    ans = sumVal;
-    promptText = `Quan sát biểu đồ cột "${cfg.title}". Tính TỔNG số ${cfg.unit} của cả 4 ${cfg.groupNoun}.`;
-    steps = [`Cộng số liệu của cả 4 cột: ${values.join(' + ')} = ${sumVal} (${cfg.unit}).`];
-  } else {
-    ans = diffVal;
-    promptText = `Quan sát biểu đồ cột "${cfg.title}". ${capitalizeFirst(cfg.groupNoun)} nhiều nhất hơn ${cfg.groupNoun} ít nhất bao nhiêu ${cfg.unit}?`;
-    steps = [
-      `Số liệu cao nhất là ${maxVal}, thấp nhất là ${minVal}.`,
-      `Hiệu số là: ${maxVal} - ${minVal} = ${diffVal} (${cfg.unit}).`,
-    ];
-  }
+  const ans = qKind === 'total' ? sumVal : diffVal;
+  const promptText =
+    qKind === 'total'
+      ? `Quan sát biểu đồ cột "${cfg.title}". Tính TỔNG số ${cfg.unit} của cả 4 ${cfg.groupNoun}.`
+      : `Quan sát biểu đồ cột "${cfg.title}". ${capitalizeFirst(cfg.groupNoun)} nhiều nhất hơn ${cfg.groupNoun} ít nhất bao nhiêu ${cfg.unit}?`;
+  const steps =
+    qKind === 'total'
+      ? [`Cộng số liệu của cả 4 cột: ${values.join(' + ')} = ${sumVal} (${cfg.unit}).`]
+      : [
+          `Số liệu cao nhất là ${maxVal}, thấp nhất là ${minVal}.`,
+          `Hiệu số là: ${maxVal} - ${minVal} = ${diffVal} (${cfg.unit}).`,
+        ];
 
   const useInput = shouldUseInput4(rng, forceAnswerType, 0.55);
   if (useInput) {
     const answerType = forceAnswerType === 'number_input' ? 'number_input' : 'number_with_unit';
-    return {
-      id: uid('g4_t5_bar_in', rng),
+    return finalizeQuestion4(
+      {
+        id: uid('g4_t5_bar_in', rng),
+        grade: 4,
+        topic: 5,
+        semester: options.semester,
+        level: options.level,
+        promptText,
+        highlightKeywords: kw4(options, ['biểu đồ cột', qKind === 'total' ? 'TỔNG' : 'hơn']),
+        visualPayload,
+        answerType,
+        correctAnswer: String(ans),
+        unit: answerType === 'number_with_unit' ? cfg.unit : undefined,
+        kidExplanationSteps: steps,
+        hintText: 'Đọc kỹ số ghi trên đỉnh từng cột rồi thực hiện phép tính theo yêu cầu.',
+      },
+      'g4_t5_bar_read',
+    );
+  }
+
+  const correctStr = `${formatViNumber(ans)} ${cfg.unit}`;
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_bar_mc', rng),
       grade: 4,
       topic: 5,
       semester: options.semester,
       level: options.level,
       promptText,
-      highlightKeywords: kw4(options, ['biểu đồ cột', qKind === 'average' ? 'Trung bình' : qKind === 'total' ? 'TỔNG' : 'hơn']),
+      highlightKeywords: kw4(options, ['biểu đồ cột', qKind === 'total' ? 'TỔNG' : 'hơn']),
       visualPayload,
-      explainVisualPayload,
-      answerType,
-      correctAnswer: String(ans),
-      unit: answerType === 'number_with_unit' ? cfg.unit : undefined,
+      answerType: 'multiple_choice',
+      correctAnswer: correctStr,
+      options: buildNumericOptions4(rng, ans, [ans + 2, Math.max(1, ans - 2), ans + 4], 1, 9_999, (v) => `${formatViNumber(v)} ${cfg.unit}`),
       kidExplanationSteps: steps,
-      hintText: 'Đọc kỹ số ghi trên đỉnh từng cột rồi thực hiện phép tính theo yêu cầu.',
-    };
-  }
-
-  const correctStr = `${formatViNumber(ans)} ${cfg.unit}`;
-  return {
-    id: uid('g4_t5_bar_mc', rng),
-    grade: 4,
-    topic: 5,
-    semester: options.semester,
-    level: options.level,
-    promptText,
-    highlightKeywords: kw4(options, ['biểu đồ cột', qKind === 'average' ? 'Trung bình' : qKind === 'total' ? 'TỔNG' : 'hơn']),
-    visualPayload,
-    explainVisualPayload,
-    answerType: 'multiple_choice',
-    correctAnswer: correctStr,
-    options: buildNumericOptions4(rng, ans, [ans + 2, Math.max(1, ans - 2), ans + 4], 1, 9_999, (v) => `${formatViNumber(v)} ${cfg.unit}`),
-    kidExplanationSteps: steps,
-    hintText: 'Đọc chính xác giá trị từng cột trước khi cộng/trừ hoặc chia trung bình.',
-  };
+      hintText: 'Đọc chính xác giá trị từng cột trước khi cộng/trừ.',
+    },
+    'g4_t5_bar_read',
+  );
 }
 
-/** Variant 5: Elementary probability (Chắc chắn / Có thể / Không thể) */
-function genProbability(rng: Rng, options: GeneratorOptions): Question {
+/** Template 7: BarChart Average & "Có bao nhiêu cột/tháng lớn hơn mức trung bình?" */
+function genBarChartAverage(
+  rng: Rng,
+  options: GeneratorOptions,
+  forceAnswerType?: ForceAnswerType4,
+): Question {
+  const cfg = pick(rng, BAR_CHART_THEMES);
+  const colors = ['mint', 'sky', 'honey', 'peach'] as const;
+  const baseAvg = randInt(rng, 20, 48);
+  // Pick asymmetric deltas summing to 0 so countAboveAvg can be 1, 2, or 3!
+  const deltaPattern = pick(rng, [
+    [-6, -2, 2, 6],   // 2 above avg
+    [-9, -3, 1, 11],  // 2 above avg
+    [-12, 2, 4, 6],   // 3 above avg
+    [-6, -4, -2, 12], // 1 above avg
+  ]);
+  const deltas = shuffle(rng, deltaPattern);
+  const values = deltas.map((d) => baseAvg + d);
+  const sumVal = values.reduce((a, b) => a + b, 0);
+  const aboveBars = cfg.labels.filter((_, idx) => values[idx] > baseAvg);
+  const countAbove = aboveBars.length;
+
+  const bars = cfg.labels.map((label, idx) => ({
+    label,
+    value: values[idx],
+    color: colors[idx],
+  }));
+  const visualPayload: BarChartVisualPayload = {
+    kind: 'bar_chart',
+    title: cfg.title,
+    unit: cfg.unit,
+    bars,
+  };
+  const explainVisualPayload: BarChartVisualPayload = {
+    ...visualPayload,
+    highlightMode: 'average',
+    averageValue: baseAvg,
+  };
+
+  const askAboveAvg = rng() < 0.5;
+  const useInput = shouldUseInput4(rng, forceAnswerType, 0.55);
+
+  if (askAboveAvg) {
+    const promptText = `Quan sát biểu đồ cột "${cfg.title}". Có bao nhiêu ${cfg.groupNoun} có số liệu LỚN HƠN mức trung bình của cả 4 ${cfg.groupNoun}?`;
+    const steps = [
+      `Bước 1: Tính mức trung bình: (${values.join(' + ')}) : 4 = ${sumVal} : 4 = ${baseAvg} (${cfg.unit}).`,
+      `Bước 2: So sánh từng cột với ${baseAvg}: các ${cfg.groupNoun} lớn hơn mức trung bình là ${aboveBars.join(', ')}.`,
+      `Vậy có ${countAbove} ${cfg.groupNoun} lớn hơn mức trung bình.`,
+    ];
+
+    if (useInput) {
+      const answerType = forceAnswerType === 'number_input' ? 'number_input' : 'number_with_unit';
+      return finalizeQuestion4(
+        {
+          id: uid('g4_t5_bavg_cnt_in', rng),
+          grade: 4,
+          topic: 5,
+          semester: options.semester,
+          level: options.level,
+          promptText,
+          highlightKeywords: kw4(options, ['LỚN HƠN mức trung bình']),
+          visualPayload,
+          explainVisualPayload,
+          answerType,
+          correctAnswer: String(countAbove),
+          unit: answerType === 'number_with_unit' ? cfg.groupNoun : undefined,
+          kidExplanationSteps: steps,
+          hintText: 'Tính trung bình cộng của cả 4 cột trước rồi đếm xem có mấy cột lớn hơn số đó.',
+        },
+        'g4_t5_bar_avg',
+      );
+    }
+
+    const correctStr = `${countAbove} ${cfg.groupNoun}`;
+    return finalizeQuestion4(
+      {
+        id: uid('g4_t5_bavg_cnt_mc', rng),
+        grade: 4,
+        topic: 5,
+        semester: options.semester,
+        level: options.level,
+        promptText,
+        highlightKeywords: kw4(options, ['LỚN HƠN mức trung bình']),
+        visualPayload,
+        explainVisualPayload,
+        answerType: 'multiple_choice',
+        correctAnswer: correctStr,
+        options: buildNumericOptions4(rng, countAbove, [1, 2, 3, 4], 0, 4, (v) => `${v} ${cfg.groupNoun}`),
+        kidExplanationSteps: steps,
+        hintText: 'Tính trung bình cộng rồi đếm số cột cao hơn mức trung bình.',
+      },
+      'g4_t5_bar_avg',
+    );
+  }
+
+  const promptText = `Quan sát biểu đồ cột "${cfg.title}". Trung bình mỗi ${cfg.groupNoun} đạt bao nhiêu ${cfg.unit}?`;
+  const steps = [
+    `Tổng số ${cfg.unit} của cả 4 ${cfg.groupNoun} là: ${values.join(' + ')} = ${sumVal} (${cfg.unit}).`,
+    `Trung bình mỗi ${cfg.groupNoun} đạt: ${sumVal} : 4 = ${baseAvg} (${cfg.unit}).`,
+  ];
+
+  if (useInput) {
+    const answerType = forceAnswerType === 'number_input' ? 'number_input' : 'number_with_unit';
+    return finalizeQuestion4(
+      {
+        id: uid('g4_t5_bavg_in', rng),
+        grade: 4,
+        topic: 5,
+        semester: options.semester,
+        level: options.level,
+        promptText,
+        highlightKeywords: kw4(options, ['biểu đồ cột', 'Trung bình']),
+        visualPayload,
+        explainVisualPayload,
+        answerType,
+        correctAnswer: String(baseAvg),
+        unit: answerType === 'number_with_unit' ? cfg.unit : undefined,
+        kidExplanationSteps: steps,
+        hintText: 'Cộng giá trị cả 4 cột rồi chia cho 4.',
+      },
+      'g4_t5_bar_avg',
+    );
+  }
+
+  const correctStr = `${formatViNumber(baseAvg)} ${cfg.unit}`;
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_bavg_mc', rng),
+      grade: 4,
+      topic: 5,
+      semester: options.semester,
+      level: options.level,
+      promptText,
+      highlightKeywords: kw4(options, ['biểu đồ cột', 'Trung bình']),
+      visualPayload,
+      explainVisualPayload,
+      answerType: 'multiple_choice',
+      correctAnswer: correctStr,
+      options: buildNumericOptions4(rng, baseAvg, [baseAvg + 2, Math.max(1, baseAvg - 2), baseAvg + 4], 1, 9_999, (v) => `${formatViNumber(v)} ${cfg.unit}`),
+      kidExplanationSteps: steps,
+      hintText: 'Tính tổng 4 cột rồi chia đều cho 4.',
+    },
+    'g4_t5_bar_avg',
+  );
+}
+
+/** Template 8: Probability — Marbles / Balls / Number Cards */
+function genProbabilityBallsCards(
+  rng: Rng,
+  options: GeneratorOptions,
+  ctxSession?: ContextSession,
+): Question {
+  const student = pickStudentName(rng, ctxSession);
+  const c1 = randInt(rng, 3, 7);
+  const c2 = randInt(rng, 2, 6);
   const scenarios = [
     {
-      prompt: 'Trong hộp có 6 quả bóng đều màu đỏ. Không nhìn vào hộp, lấy ngẫu nhiên 1 quả bóng. Sự kiện "lấy được quả bóng màu đỏ" là:',
+      prompt: `Trong hộp có ${c1} quả bóng đều màu đỏ. Không nhìn vào hộp, bạn ${student} lấy ngẫu nhiên 1 quả bóng. Sự kiện "lấy được quả bóng màu đỏ" là:`,
       ans: 'Chắc chắn xảy ra',
       steps: [
-        'Tất cả 6 quả bóng trong hộp đều là màu đỏ, không có màu nào khác.',
+        `Tất cả ${c1} quả bóng trong hộp đều màu đỏ, không có màu nào khác.`,
         'Do đó việc lấy được quả bóng màu đỏ là CHẮC CHẮN xảy ra.',
       ],
     },
     {
-      prompt: 'Trong hộp có 5 quả bóng màu xanh và 3 quả bóng màu vàng. Lấy ngẫu nhiên 1 quả bóng. Sự kiện "lấy được quả bóng màu đỏ" là:',
+      prompt: `Trong túi có ${c1} viên bi xanh và ${c2} viên bi vàng. Bạn ${student} lấy ngẫu nhiên 1 viên bi. Sự kiện "lấy được viên bi màu đỏ" là:`,
       ans: 'Không thể xảy ra',
       steps: [
-        'Trong hộp chỉ có bóng xanh và bóng vàng, KHÔNG có quả bóng màu đỏ nào.',
-        'Do đó sự kiện lấy được bóng đỏ là KHÔNG THỂ xảy ra.',
+        'Trong túi chỉ có bi xanh và bi vàng, KHÔNG có viên bi màu đỏ nào.',
+        'Do đó sự kiện lấy được bi đỏ là KHÔNG THỂ xảy ra.',
       ],
     },
     {
-      prompt: 'Trong hộp có 4 viên bi xanh và 4 viên bi đỏ. Lấy ngẫu nhiên 1 viên bi. Sự kiện "lấy được viên bi màu xanh" là:',
+      prompt: `Trong hộp có ${c1} viên bi xanh và ${c2} viên bi đỏ. Bạn ${student} rút ngẫu nhiên 1 viên bi. Sự kiện "lấy được viên bi màu xanh" là:`,
       ans: 'Có thể xảy ra',
       steps: [
-        'Trong hộp có cả bi xanh và bi đỏ, nên khi lấy ngẫu nhiên có thể ra bi xanh hoặc bi đỏ.',
+        'Trong hộp có cả bi xanh và bi đỏ, nên kết quả có thể là xanh hoặc đỏ.',
         'Do đó sự kiện lấy được bi xanh là CÓ THỂ xảy ra.',
       ],
     },
+    {
+      prompt: `Trên bàn có 5 thẻ số ghi các số chẵn: 2, 4, 6, 8, 10. Bạn ${student} rút ngẫu nhiên 1 thẻ. Sự kiện "rút được thẻ ghi số lẻ" là:`,
+      ans: 'Không thể xảy ra',
+      steps: [
+        'Cả 5 thẻ đều ghi số chẵn, không có thẻ nào ghi số lẻ.',
+        'Vậy sự kiện rút được số lẻ là KHÔNG THỂ xảy ra.',
+      ],
+    },
+    {
+      prompt: `Trên bàn có 4 thẻ ghi các số: 1, 3, 5, 7. Bạn ${student} rút ngẫu nhiên 1 thẻ. Sự kiện "rút được thẻ ghi số lẻ" là:`,
+      ans: 'Chắc chắn xảy ra',
+      steps: [
+        'Tất cả các thẻ (1, 3, 5, 7) đều là số lẻ.',
+        'Vậy sự kiện rút được số lẻ là CHẮC CHẮN xảy ra.',
+      ],
+    },
+  ];
+
+  const sc = pick(rng, scenarios);
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_prob1', rng),
+      grade: 4,
+      topic: 5,
+      semester: options.semester,
+      level: options.level,
+      promptText: sc.prompt,
+      highlightKeywords: kw4(options, ['ngẫu nhiên', 'Sự kiện']),
+      answerType: 'multiple_choice',
+      correctAnswer: sc.ans,
+      options: buildStringOptions4(rng, sc.ans, [
+        'Chắc chắn xảy ra',
+        'Có thể xảy ra',
+        'Không thể xảy ra',
+        'Không xác định được',
+      ]),
+      kidExplanationSteps: sc.steps,
+      hintText: 'Xét xem sự kiện luôn đúng (Chắc chắn), lúc đúng lúc sai (Có thể), hay không bao giờ đúng (Không thể).',
+    },
+    'g4_t5_prob_balls',
+  );
+}
+
+/** Template 9: Probability — Dice, Spinner, Weather */
+function genProbabilityDiceSpinner(
+  rng: Rng,
+  options: GeneratorOptions,
+  ctxSession?: ContextSession,
+): Question {
+  const student = pickStudentName(rng, ctxSession);
+  const scenarios = [
     {
       prompt: 'Gieo một con xúc xắc 6 mặt (đánh số từ 1 đến 6). Sự kiện "mặt xuất hiện có số chấm bằng 7" là:',
       ans: 'Không thể xảy ra',
@@ -506,67 +923,204 @@ function genProbability(rng: Rng, options: GeneratorOptions): Question {
         'Vì vậy sự kiện này CHẮC CHẮN xảy ra.',
       ],
     },
+    {
+      prompt: `Bạn ${student} quay một vòng tròn chia 4 phần bằng nhau ghi các số 1, 2, 3, 4. Sự kiện "kim dừng ở ô ghi số chẵn" là:`,
+      ans: 'Có thể xảy ra',
+      steps: [
+        'Trên vòng quay có cả số chẵn (2, 4) và số lẻ (1, 3).',
+        'Nên kim có thể dừng ở ô số chẵn hoặc số lẻ → sự kiện CÓ THỂ xảy ra.',
+      ],
+    },
+    {
+      prompt: `Bạn ${student} quay vòng quay may mắn gồm 6 ô đều ghi số 10. Sự kiện "kim dừng ở ô ghi số 10" là:`,
+      ans: 'Chắc chắn xảy ra',
+      steps: [
+        'Mọi ô trên vòng quay đều ghi số 10.',
+        'Do đó kim CHẮC CHẮN dừng ở ô ghi số 10.',
+      ],
+    },
+    {
+      prompt: 'Xem dự báo thời tiết cho ngày mai vào mùa hè. Sự kiện "ngày mai trời có mưa rào" là:',
+      ans: 'Có thể xảy ra',
+      steps: [
+        'Thời tiết ngày mai có thể nắng hoặc có thể có mưa rào.',
+        'Do đó sự kiện này CÓ THỂ xảy ra.',
+      ],
+    },
   ];
 
   const sc = pick(rng, scenarios);
-  return {
-    id: uid('g4_t5_prob', rng),
-    grade: 4,
-    topic: 5,
-    semester: options.semester,
-    level: options.level,
-    promptText: sc.prompt,
-    highlightKeywords: kw4(options, ['ngẫu nhiên', 'Sự kiện']),
-    answerType: 'multiple_choice',
-    correctAnswer: sc.ans,
-    options: buildStringOptions4(rng, sc.ans, [
-      'Chắc chắn xảy ra',
-      'Có thể xảy ra',
-      'Không thể xảy ra',
-      'Không xác định được',
-    ]),
-    kidExplanationSteps: sc.steps,
-    hintText: 'Xét xem sự kiện luôn đúng (Chắc chắn), lúc đúng lúc sai (Có thể), hay không bao giờ đúng (Không thể).',
-  };
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_prob2', rng),
+      grade: 4,
+      topic: 5,
+      semester: options.semester,
+      level: options.level,
+      promptText: sc.prompt,
+      highlightKeywords: kw4(options, ['Sự kiện']),
+      answerType: 'multiple_choice',
+      correctAnswer: sc.ans,
+      options: buildStringOptions4(rng, sc.ans, [
+        'Chắc chắn xảy ra',
+        'Có thể xảy ra',
+        'Không thể xảy ra',
+        'Không xác định được',
+      ]),
+      kidExplanationSteps: sc.steps,
+      hintText: 'Phân tích mọi khả năng có thể xảy ra trước khi chọn đáp án.',
+    },
+    'g4_t5_prob_dice_spinner',
+  );
+}
+
+/** Template 10: Compare two measurements in different units (>, <, =) */
+function genMeasureCompare(rng: Rng, options: GeneratorOptions): Question {
+  const isHk1 = options.semester === 'hk1';
+  const cases = isHk1
+    ? (['mass', 'time'] as const)
+    : (['mass', 'time', 'area'] as const);
+  const kind = pick(rng, cases);
+
+  let left = '';
+  let right = '';
+  let sign: '>' | '<' | '=' = '=';
+  let steps: string[] = [];
+
+  if (kind === 'mass') {
+    const tan = randInt(rng, 1, 5);
+    const kgExtra = pick(rng, [50, 80, 200, 500]);
+    const leftVal = tan * 1_000 + kgExtra;
+    const mode = pick(rng, ['lt', 'gt', 'eq'] as const);
+    const rightVal =
+      mode === 'eq' ? leftVal : mode === 'lt' ? leftVal + 100 : Math.max(100, leftVal - 100);
+    left = `${tan} tấn ${kgExtra} kg`;
+    right = `${formatViNumber(rightVal)} kg`;
+    sign = leftVal > rightVal ? '>' : leftVal < rightVal ? '<' : '=';
+    steps = [
+      `Đổi về cùng đơn vị kg: ${left} = ${formatViNumber(leftVal)} kg.`,
+      `So sánh ${formatViNumber(leftVal)} kg ${sign} ${right}.`,
+    ];
+  } else if (kind === 'time') {
+    const gio = randInt(rng, 1, 4);
+    const phut = pick(rng, [15, 25, 35, 45]);
+    const leftVal = gio * 60 + phut;
+    const mode = pick(rng, ['lt', 'gt', 'eq'] as const);
+    const rightVal = mode === 'eq' ? leftVal : mode === 'lt' ? leftVal + 20 : leftVal - 15;
+    left = `${gio} giờ ${phut} phút`;
+    right = `${rightVal} phút`;
+    sign = leftVal > rightVal ? '>' : leftVal < rightVal ? '<' : '=';
+    steps = [
+      `Đổi về cùng đơn vị phút: ${left} = ${leftVal} phút.`,
+      `So sánh ${leftVal} phút ${sign} ${right}.`,
+    ];
+  } else {
+    const m2 = randInt(rng, 2, 7);
+    const dm2 = randInt(rng, 3, 9);
+    const leftVal = m2 * 100 + dm2;
+    const mode = pick(rng, ['lt', 'gt', 'eq'] as const);
+    const rightVal = mode === 'eq' ? leftVal : mode === 'lt' ? m2 * 100 + dm2 * 10 : leftVal - 20;
+    left = `${m2} m² ${dm2} dm²`;
+    right = `${rightVal} dm²`;
+    sign = leftVal > rightVal ? '>' : leftVal < rightVal ? '<' : '=';
+    steps = [
+      `Đổi về cùng đơn vị dm²: ${left} = ${leftVal} dm².`,
+      `So sánh ${leftVal} dm² ${sign} ${right}.`,
+    ];
+  }
+
+  return finalizeQuestion4(
+    {
+      id: uid('g4_t5_mcmp', rng),
+      grade: 4,
+      topic: 5,
+      semester: options.semester,
+      level: options.level,
+      promptText: `Chọn dấu thích hợp (>, <, =) điền vào chỗ chấm: ${left} ... ${right}`,
+      highlightKeywords: kw4(options, ['dấu thích hợp', left, right]),
+      answerType: 'multiple_choice',
+      correctAnswer: sign,
+      options: buildStringOptions4(rng, sign, ['>', '<', '=', 'Không so sánh được']),
+      kidExplanationSteps: steps,
+      hintText: 'Đổi cả hai vế về cùng một đơn vị đo bé hơn rồi mới so sánh.',
+    },
+    'g4_t5_measure_compare',
+  );
+}
+
+export function getTopic5TemplateIds4(
+  options: GeneratorOptions,
+  forceAnswerType?: ForceAnswerType4,
+): string[] {
+  const isHk1 = options.semester === 'hk1';
+  const inputOnly =
+    forceAnswerType === 'number_input' ||
+    forceAnswerType === 'number_with_unit' ||
+    forceAnswerType === 'any_input';
+
+  if (inputOnly) {
+    return isHk1
+      ? ['g4_t5_mass_conv', 'g4_t5_time_conv', 'g4_t5_bar_read', 'g4_t5_bar_avg']
+      : ['g4_t5_area_unit', 'g4_t5_mass_conv', 'g4_t5_time_conv', 'g4_t5_bar_read', 'g4_t5_bar_avg'];
+  }
+
+  if (isHk1) {
+    return [
+      'g4_t5_mass_conv',
+      'g4_t5_time_conv',
+      'g4_t5_century_forward',
+      'g4_t5_century_reverse',
+      'g4_t5_bar_read',
+      'g4_t5_bar_avg',
+      'g4_t5_measure_compare',
+    ];
+  }
+
+  return [
+    'g4_t5_area_unit',
+    'g4_t5_mass_conv',
+    'g4_t5_time_conv',
+    'g4_t5_century_forward',
+    'g4_t5_century_reverse',
+    'g4_t5_bar_read',
+    'g4_t5_bar_avg',
+    'g4_t5_prob_balls',
+    'g4_t5_prob_dice_spinner',
+    'g4_t5_measure_compare',
+  ];
 }
 
 export function generateTopic5Grade4(
   options: GeneratorOptions,
   rng: Rng,
   forceAnswerType?: ForceAnswerType4,
+  templateId?: string,
+  ctxSession?: ContextSession,
 ): Question {
-  if (
-    forceAnswerType === 'number_input' ||
-    forceAnswerType === 'number_with_unit' ||
-    forceAnswerType === 'any_input'
-  ) {
-    const builders =
-      options.semester === 'hk1'
-        ? [
-            () => genMixedUnitArithmetic4(rng, options, forceAnswerType),
-            () => genBarChartQuestion(rng, options, forceAnswerType),
-          ]
-        : [
-            () => genAreaUnitTrap4(rng, options, forceAnswerType),
-            () => genMixedUnitArithmetic4(rng, options, forceAnswerType),
-            () => genBarChartQuestion(rng, options, forceAnswerType),
-          ];
-    return pick(rng, builders)();
-  }
+  const validIds = getTopic5TemplateIds4(options, forceAnswerType);
+  const chosen = templateId && validIds.includes(templateId) ? templateId : pick(rng, validIds);
 
-  if (options.semester === 'hk1') {
-    return pick(rng, [
-      () => genMixedUnitArithmetic4(rng, options, forceAnswerType),
-      () => genCenturyTrap4(rng, options),
-      () => genBarChartQuestion(rng, options, forceAnswerType),
-    ])();
+  switch (chosen) {
+    case 'g4_t5_area_unit':
+      return genAreaUnitTrap4(rng, options, forceAnswerType);
+    case 'g4_t5_mass_conv':
+      return genMassConversion(rng, options, forceAnswerType);
+    case 'g4_t5_time_conv':
+      return genTimeConversion(rng, options, forceAnswerType);
+    case 'g4_t5_century_forward':
+      return genCenturyTrap4(rng, options);
+    case 'g4_t5_century_reverse':
+      return genCenturyReverse(rng, options);
+    case 'g4_t5_bar_read':
+      return genBarChartRead(rng, options, forceAnswerType);
+    case 'g4_t5_bar_avg':
+      return genBarChartAverage(rng, options, forceAnswerType);
+    case 'g4_t5_prob_balls':
+      return genProbabilityBallsCards(rng, options, ctxSession);
+    case 'g4_t5_prob_dice_spinner':
+      return genProbabilityDiceSpinner(rng, options, ctxSession);
+    case 'g4_t5_measure_compare':
+    default:
+      return genMeasureCompare(rng, options);
   }
-
-  return pick(rng, [
-    () => genAreaUnitTrap4(rng, options, forceAnswerType),
-    () => genMixedUnitArithmetic4(rng, options, forceAnswerType),
-    () => genCenturyTrap4(rng, options),
-    () => genBarChartQuestion(rng, options, forceAnswerType),
-    () => genProbability(rng, options),
-  ])();
 }

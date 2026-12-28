@@ -6,6 +6,7 @@ import type {
   MatchingGameSet,
   MatchingPair,
   Question,
+  RecentQuestionHistory,
   Semester,
   SortingGameSet,
   SortingItem,
@@ -18,6 +19,14 @@ import {
   parseFractionInput,
   simplify,
 } from '../../utils/fraction';
+import { createContextSession, type ContextSession } from '../contextBank';
+import {
+  ShuffleDeck,
+  attachDiversityMetadata,
+  balanceMcqOptions,
+  generateUniqueQuestion,
+  pickAlternatingDirection,
+} from '../diversity';
 import { createRng, pick, randInt, shuffle, uid, type Rng } from '../rng';
 import {
   capitalizeFirst,
@@ -32,68 +41,160 @@ import {
   toRomanCentury,
   type ForceAnswerType4,
 } from './helpers4';
-import { generateTopic1Grade4 } from './topic1BigNumbers';
-import { generateTopic2Grade4 } from './topic2Arithmetic4';
-import { generateTopic3Grade4 } from './topic3Fractions4';
-import { generateTopic4Grade4 } from './topic4Geometry4';
-import { generateTopic5Grade4 } from './topic5MeasureStats4';
-import { generateTopic6Grade4 } from './topic6WordProblems4';
-import { generateTopic7Grade4 } from './topic7PatternsIQ4';
-import { generateTopic8Grade4 } from './topic8AntiTrap4';
+import { generateTopic1Grade4, getTopic1TemplateIds4 } from './topic1BigNumbers';
+import { generateTopic2Grade4, getTopic2TemplateIds4 } from './topic2Arithmetic4';
+import { generateTopic3Grade4, getTopic3TemplateIds4 } from './topic3Fractions4';
+import { generateTopic4Grade4, getTopic4TemplateIds4 } from './topic4Geometry4';
+import { generateTopic5Grade4, getTopic5TemplateIds4 } from './topic5MeasureStats4';
+import { generateTopic6Grade4, getTopic6TemplateIds4 } from './topic6WordProblems4';
+import { generateTopic7Grade4, getTopic7TemplateIds4 } from './topic7PatternsIQ4';
+import { generateTopic8Grade4, getTopic8TemplateIds4 } from './topic8AntiTrap4';
 import {
   validateMatchingSet4,
   validateQuestion4,
   validateSortingSet4,
 } from './validators4';
 
+export function getTopicTemplateIds4(
+  topic: TopicId,
+  options: GeneratorOptions,
+  forceAnswerType?: ForceAnswerType4,
+): string[] {
+  const opts4: GeneratorOptions = { ...options, grade: 4 };
+  switch (topic) {
+    case 1:
+      return getTopic1TemplateIds4(opts4, forceAnswerType);
+    case 2:
+      return getTopic2TemplateIds4(opts4, forceAnswerType);
+    case 3:
+      return getTopic3TemplateIds4(opts4, forceAnswerType);
+    case 4:
+      return getTopic4TemplateIds4(opts4, forceAnswerType);
+    case 5:
+      return getTopic5TemplateIds4(opts4, forceAnswerType);
+    case 6:
+      return getTopic6TemplateIds4(opts4, forceAnswerType);
+    case 7:
+      return getTopic7TemplateIds4(opts4, forceAnswerType);
+    case 8:
+      return getTopic8TemplateIds4(opts4, forceAnswerType);
+  }
+}
+
 export function generateTopicQuestion4Internal(
   topic: TopicId,
   options: GeneratorOptions,
   rng: Rng,
   forceAnswerType?: ForceAnswerType4,
+  templateId?: string,
+  ctxSession?: ContextSession,
 ): Question {
   const opts4: GeneratorOptions = { ...options, grade: 4 };
   const valOpts = { allowDivisibilityRules: opts4.allowDivisibilityRules };
+  const activeCtx = ctxSession ?? createContextSession(rng);
 
   for (let attempt = 0; attempt < 25; attempt++) {
+    const activeTpl = attempt === 0 ? templateId : undefined;
     let q: Question;
     switch (topic) {
       case 1:
-        q = generateTopic1Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic1Grade4(opts4, rng, forceAnswerType, activeTpl);
         break;
       case 2:
-        q = generateTopic2Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic2Grade4(opts4, rng, forceAnswerType, activeTpl);
         break;
       case 3:
-        q = generateTopic3Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic3Grade4(opts4, rng, forceAnswerType, activeTpl, activeCtx);
         break;
       case 4:
-        q = generateTopic4Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic4Grade4(opts4, rng, forceAnswerType, activeTpl);
         break;
       case 5:
-        q = generateTopic5Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic5Grade4(opts4, rng, forceAnswerType, activeTpl, activeCtx);
         break;
       case 6:
-        q = generateTopic6Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic6Grade4(opts4, rng, forceAnswerType, activeTpl, activeCtx);
         break;
       case 7:
-        q = generateTopic7Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic7Grade4(opts4, rng, forceAnswerType, activeTpl, activeCtx);
         break;
       case 8:
-        q = generateTopic8Grade4(opts4, rng, forceAnswerType);
+        q = generateTopic8Grade4(opts4, rng, forceAnswerType, activeTpl, activeCtx);
         break;
     }
-    const res = validateQuestion4(q, valOpts);
-    if (res.valid) return q;
+    const enriched = attachDiversityMetadata(q);
+    const res = validateQuestion4(enriched, valOpts);
+    if (res.valid) return enriched;
   }
 
   // Deterministic safe fallback (Topic 2 order of operations)
-  return generateTopic2Grade4(opts4, rng, forceAnswerType);
+  return attachDiversityMetadata(generateTopic2Grade4(opts4, rng, forceAnswerType));
 }
 
 export function generateTopicQuestion4(topic: TopicId, options: GeneratorOptions): Question {
   const rng = createRng(options.seed);
-  return generateTopicQuestion4Internal(topic, options, rng);
+  const ctxSession = createContextSession(rng);
+  const deck = new ShuffleDeck(getTopicTemplateIds4(topic, options), rng);
+  return generateUniqueQuestion(
+    () => generateTopicQuestion4Internal(topic, options, rng, undefined, deck.next(), ctxSession),
+    {
+      sessionExact: new Set<string>(),
+      sessionSkeleton: new Set<string>(),
+      history: options.recentHistory,
+      maxRetries: 12,
+    },
+  );
+}
+
+function createSetSession4(rng: Rng, history?: RecentQuestionHistory) {
+  const ctxSession = createContextSession(rng);
+  const sessionExact = new Set<string>();
+  const sessionSkeleton = new Set<string>();
+  const recentCorrectPositions: number[] = [];
+  const decks = new Map<string, ShuffleDeck<string>>();
+
+  const getDeck = (
+    topic: TopicId,
+    options: GeneratorOptions,
+    forceAnswerType?: ForceAnswerType4,
+  ): ShuffleDeck<string> => {
+    const key = `${topic}|${options.semester}|${options.level}|${forceAnswerType ?? 'any'}|${options.allowDivisibilityRules !== false}`;
+    let deck = decks.get(key);
+    if (!deck) {
+      const ids = getTopicTemplateIds4(topic, options, forceAnswerType);
+      deck = new ShuffleDeck(ids, rng);
+      decks.set(key, deck);
+    }
+    return deck;
+  };
+
+  const drawUnique = (
+    topic: TopicId,
+    options: GeneratorOptions,
+    forceAnswerType?: ForceAnswerType4,
+  ): Question => {
+    const deck = getDeck(topic, options, forceAnswerType);
+    const q = generateUniqueQuestion(
+      () =>
+        generateTopicQuestion4Internal(
+          topic,
+          options,
+          rng,
+          forceAnswerType,
+          deck.next(),
+          ctxSession,
+        ),
+      {
+        sessionExact,
+        sessionSkeleton,
+        history,
+        maxRetries: 24,
+      },
+    );
+    return balanceMcqOptions(q, rng, recentCorrectPositions);
+  };
+
+  return { ctxSession, sessionExact, sessionSkeleton, recentCorrectPositions, drawUnique };
 }
 
 interface CandidatePair {
@@ -107,213 +208,311 @@ interface CandidatePair {
   trapTag?: TrapTag;
 }
 
+type MatchingArchetype4 =
+  | 'equiv_frac'
+  | 'frac_visual'
+  | 'century'
+  | 'angle'
+  | 'mass_unit'
+  | 'time_unit'
+  | 'area_unit'
+  | 'fast_calc'
+  | 'order_ops'
+  | 'big_num_read'
+  | 'expanded_num';
+
+function buildMatchingArchetypePairs4(
+  archetype: MatchingArchetype4,
+  rng: Rng,
+  semester: Semester,
+  level: Level,
+): CandidatePair[] {
+  const out: CandidatePair[] = [];
+
+  switch (archetype) {
+    case 'equiv_frac': {
+      if (semester === 'hk1') break;
+      const fracSpecs: Array<{ num: number; den: number; mult: number }> = [
+        { num: 1, den: 2, mult: pick(rng, [3, 4, 5]) },
+        { num: 1, den: 3, mult: pick(rng, [2, 3, 4]) },
+        { num: 2, den: 3, mult: pick(rng, [2, 3, 4]) },
+        { num: 3, den: 4, mult: pick(rng, [2, 3]) },
+        { num: 2, den: 5, mult: pick(rng, [2, 3]) },
+        { num: 3, den: 5, mult: pick(rng, [2, 3]) },
+        { num: 5, den: 6, mult: 2 },
+      ];
+      for (const fs of shuffle(rng, fracSpecs).slice(0, 3)) {
+        out.push({
+          sortKeyNum: fs.num,
+          sortKeyDen: fs.den,
+          leftDisplay: `${fs.num * fs.mult}/${fs.den * fs.mult}`,
+          rightDisplay: `${fs.num}/${fs.den}`,
+          explainText: `Rút gọn ${fs.num * fs.mult}/${fs.den * fs.mult} bằng cách chia cả tử và mẫu cho ${fs.mult} được ${fs.num}/${fs.den}.`,
+          trapTag: 'phan_so_chua_toi_gian',
+        });
+      }
+      break;
+    }
+
+    case 'frac_visual': {
+      if (semester === 'hk1') break;
+      const visFracs: Fraction[] = shuffle(rng, [
+        { num: 1, den: 4 },
+        { num: 3, den: 8 },
+        { num: 5, den: 8 },
+        { num: 4, den: 5 },
+        { num: 1, den: 6 },
+        { num: 5, den: 6 },
+      ]);
+      for (let i = 0; i < 2; i++) {
+        const f = visFracs[i];
+        out.push({
+          sortKeyNum: f.num,
+          sortKeyDen: f.den,
+          leftDisplay: `Hình phân số (${i + 1})`,
+          leftVisual: {
+            kind: 'fraction_model',
+            mode: i % 2 === 0 ? 'circle' : 'bar',
+            items: [{ num: f.num, den: f.den, color: i % 2 === 0 ? 'mint' : 'sky' }],
+            showNumericLabels: false,
+          },
+          rightDisplay: `${f.num}/${f.den}`,
+          explainText: `Hình chia làm ${f.den} phần bằng nhau, tô màu ${f.num} phần nên biểu diễn phân số ${f.num}/${f.den}.`,
+        });
+      }
+      break;
+    }
+
+    case 'century': {
+      const centurySpecs = shuffle(rng, [
+        { year: 1500, c: 15 },
+        { year: 1600, c: 16 },
+        { year: 1700, c: 17 },
+        { year: 1800, c: 18 },
+        { year: 1900, c: 19 },
+        { year: 2000, c: 20 },
+        { year: 2025, c: 21 },
+      ]);
+      for (let i = 0; i < 2; i++) {
+        const cs = centurySpecs[i];
+        const roman = toRomanCentury(cs.c);
+        out.push({
+          sortKeyNum: cs.c,
+          sortKeyDen: 1,
+          leftDisplay: `Năm ${cs.year}`,
+          rightDisplay: `Thế kỉ ${roman}`,
+          explainText:
+            cs.year % 100 === 0
+              ? `Năm tròn trăm ${cs.year} là năm cuối cùng của thế kỉ ${roman}.`
+              : `Năm ${cs.year} nằm trong khoảng ${(cs.c - 1) * 100 + 1}–${cs.c * 100}, thuộc thế kỉ ${roman}.`,
+          trapTag: 'nam_tron_tram_the_ki',
+        });
+      }
+      break;
+    }
+
+    case 'angle': {
+      const angleSpecs = shuffle(rng, [
+        { deg: 30, label: 'Góc nhọn (30°)' },
+        { deg: 45, label: 'Góc nhọn (45°)' },
+        { deg: 60, label: 'Góc nhọn (60°)' },
+        { deg: 90, label: 'Góc vuông (90°)' },
+        { deg: 120, label: 'Góc tù (120°)' },
+        { deg: 150, label: 'Góc tù (150°)' },
+      ]);
+      for (let i = 0; i < 2; i++) {
+        const as = angleSpecs[i];
+        out.push({
+          sortKeyNum: as.deg,
+          sortKeyDen: 1,
+          leftDisplay: `Hình góc (${i + 1})`,
+          leftVisual: {
+            kind: 'protractor_angle',
+            degrees: as.deg,
+            baseRotation: i === 0 ? 0 : pick(rng, [15, 25, 30]),
+            vertexLabel: 'O',
+            ray1Label: 'x',
+            ray2Label: 'y',
+            showProtractorDefault: true,
+            hideDegreeLabel: true,
+          },
+          rightDisplay: as.label,
+          explainText: `Đọc trên thước đo góc, góc này có số đo bằng ${as.deg}° (${as.label}).`,
+        });
+      }
+      break;
+    }
+
+    case 'mass_unit': {
+      const tan = randInt(rng, 2, 6);
+      const ta = randInt(rng, 1, 8);
+      const kgVal = tan * 1_000 + ta * 100;
+      out.push({
+        sortKeyNum: kgVal,
+        sortKeyDen: 1,
+        leftDisplay: `${tan} tấn ${ta} tạ`,
+        rightDisplay: `${formatViNumber(kgVal)} kg`,
+        explainText: `${tan} tấn = ${formatViNumber(tan * 1_000)} kg, ${ta} tạ = ${ta * 100} kg → Tổng = ${formatViNumber(kgVal)} kg.`,
+      });
+      const ta2 = randInt(rng, 2, 8);
+      const yen2 = randInt(rng, 1, 9);
+      const kgVal2 = ta2 * 100 + yen2 * 10;
+      out.push({
+        sortKeyNum: kgVal2,
+        sortKeyDen: 1,
+        leftDisplay: `${ta2} tạ ${yen2} yến`,
+        rightDisplay: `${formatViNumber(kgVal2)} kg`,
+        explainText: `${ta2} tạ = ${ta2 * 100} kg, ${yen2} yến = ${yen2 * 10} kg → Tổng = ${formatViNumber(kgVal2)} kg.`,
+      });
+      break;
+    }
+
+    case 'time_unit': {
+      const gio = randInt(rng, 2, 5);
+      const phut = pick(rng, [15, 25, 35, 45]);
+      const phutVal = gio * 60 + phut;
+      out.push({
+        sortKeyNum: phutVal,
+        sortKeyDen: 1,
+        leftDisplay: `${gio} giờ ${phut} phút`,
+        rightDisplay: `${phutVal} phút`,
+        explainText: `${gio} giờ = ${gio * 60} phút; ${gio * 60} + ${phut} = ${phutVal} phút.`,
+      });
+      break;
+    }
+
+    case 'area_unit': {
+      if (semester === 'hk1') break;
+      const m2 = randInt(rng, 2, 7);
+      const dm2 = randInt(rng, 3, 9);
+      const dm2Val = m2 * 100 + dm2;
+      out.push({
+        sortKeyNum: dm2Val,
+        sortKeyDen: 1,
+        leftDisplay: `${m2} m² ${dm2} dm²`,
+        rightDisplay: `${dm2Val} dm²`,
+        explainText: `1 m² = 100 dm² nên ${m2} m² ${dm2} dm² = ${dm2Val} dm².`,
+        trapTag: 'don_vi_dien_tich_100',
+      });
+      break;
+    }
+
+    case 'fast_calc': {
+      const k25 = semester === 'hk1' ? randInt(rng, 2, 9) : randInt(rng, 4, 17);
+      out.push({
+        sortKeyNum: k25 * 100,
+        sortKeyDen: 1,
+        leftDisplay: `25 × ${k25} × 4`,
+        rightDisplay: formatViNumber(k25 * 100),
+        explainText: `Nhóm (25 × 4) × ${k25} = 100 × ${k25} = ${formatViNumber(k25 * 100)}.`,
+      });
+      const k125 = randInt(rng, 3, 9);
+      out.push({
+        sortKeyNum: k125 * 1_000,
+        sortKeyDen: 1,
+        leftDisplay: `125 × ${k125} × 8`,
+        rightDisplay: formatViNumber(k125 * 1_000),
+        explainText: `Nhóm (125 × 8) × ${k125} = 1 000 × ${k125} = ${formatViNumber(k125 * 1_000)}.`,
+      });
+      if (semester !== 'hk1') {
+        const dBase = randInt(rng, 11, 29);
+        out.push({
+          sortKeyNum: dBase * 100,
+          sortKeyDen: 1,
+          leftDisplay: `${dBase} × 99 + ${dBase}`,
+          rightDisplay: formatViNumber(dBase * 100),
+          explainText: `${dBase} × (99 + 1) = ${dBase} × 100 = ${formatViNumber(dBase * 100)}.`,
+        });
+      }
+      break;
+    }
+
+    case 'order_ops': {
+      const opB = randInt(rng, 4, semester === 'hk1' ? 9 : 12);
+      const opC = randInt(rng, 3, 7);
+      const opA = opB * opC + randInt(rng, 11, 49);
+      const opVal = opA - opB * opC;
+      out.push({
+        sortKeyNum: opVal,
+        sortKeyDen: 1,
+        leftDisplay: `${opA} - ${opB} × ${opC}`,
+        rightDisplay: String(opVal),
+        explainText: `Tính nhân trước: ${opB} × ${opC} = ${opB * opC}; sau đó ${opA} - ${opB * opC} = ${opVal}.`,
+        trapTag: 'thu_tu_phep_tinh',
+      });
+      break;
+    }
+
+    case 'big_num_read': {
+      const bigNums = shuffle(rng, [
+        405_000,
+        1_020_000,
+        305_215,
+        2_005_000,
+        708_050,
+        level === 'truong' ? 50_040 : 12_004_000,
+      ]);
+      for (let i = 0; i < 2; i++) {
+        const bn = bigNums[i];
+        const word = capitalizeFirst(numberToVietnameseLarge(bn));
+        out.push({
+          sortKeyNum: bn,
+          sortKeyDen: 1,
+          leftDisplay: formatViNumber(bn),
+          rightDisplay: word,
+          explainText: `Số ${formatViNumber(bn)} đọc là "${word}".`,
+        });
+      }
+      break;
+    }
+
+    case 'expanded_num': {
+      const a = randInt(rng, 2, 9) * 10_000;
+      const b = randInt(rng, 1, 9) * 100;
+      const c = randInt(rng, 1, 9);
+      const val = a + b + c;
+      out.push({
+        sortKeyNum: val,
+        sortKeyDen: 1,
+        leftDisplay: `${formatViNumber(a)} + ${b} + ${c}`,
+        rightDisplay: formatViNumber(val),
+        explainText: `${formatViNumber(a)} + ${b} + ${c} = ${formatViNumber(val)}.`,
+      });
+      break;
+    }
+  }
+
+  return out;
+}
+
 function buildMatchingCandidatePool4(
   rng: Rng,
   semester: Semester,
   level: Level,
 ): CandidatePair[] {
+  const archetypes: MatchingArchetype4[] =
+    semester === 'hk1'
+      ? ['century', 'angle', 'mass_unit', 'time_unit', 'fast_calc', 'order_ops', 'big_num_read', 'expanded_num']
+      : [
+          'equiv_frac',
+          'frac_visual',
+          'century',
+          'angle',
+          'mass_unit',
+          'time_unit',
+          'area_unit',
+          'fast_calc',
+          'order_ops',
+          'big_num_read',
+          'expanded_num',
+        ];
+
+  // Rotate pair archetype recipes via ShuffleDeck so consecutive runs never repeat the same fixed recipe
+  const archetypeDeck = new ShuffleDeck(archetypes, rng);
   const pool: CandidatePair[] = [];
-
-  // 1. Equivalent fractions (HK2/all, or simple in HK1)
-  const fracSpecs: Array<{ num: number; den: number; mult: number }> = [
-    { num: 1, den: 2, mult: pick(rng, [3, 4, 5]) },
-    { num: 1, den: 3, mult: pick(rng, [2, 3, 4]) },
-    { num: 2, den: 3, mult: pick(rng, [2, 3, 4]) },
-    { num: 3, den: 4, mult: pick(rng, [2, 3]) },
-    { num: 2, den: 5, mult: pick(rng, [2, 3]) },
-    { num: 3, den: 5, mult: pick(rng, [2, 3]) },
-    { num: 5, den: 6, mult: 2 },
-  ];
-  for (const fs of shuffle(rng, fracSpecs)) {
-    if (semester !== 'hk1') {
-      pool.push({
-        sortKeyNum: fs.num,
-        sortKeyDen: fs.den,
-        leftDisplay: `${fs.num * fs.mult}/${fs.den * fs.mult}`,
-        rightDisplay: `${fs.num}/${fs.den}`,
-        explainText: `Rút gọn ${fs.num * fs.mult}/${fs.den * fs.mult} bằng cách chia cả tử và mẫu cho ${fs.mult} được ${fs.num}/${fs.den}.`,
-        trapTag: 'phan_so_chua_toi_gian',
-      });
-    }
-  }
-
-  // 2. Fraction visual <-> Fraction (HK2/all only)
-  if (semester !== 'hk1') {
-    const visFracs: Fraction[] = shuffle(rng, [
-      { num: 1, den: 4 },
-      { num: 3, den: 8 },
-      { num: 5, den: 8 },
-      { num: 4, den: 5 },
-      { num: 1, den: 6 },
-    ]);
-    for (let i = 0; i < 2; i++) {
-      const f = visFracs[i];
-      pool.push({
-        sortKeyNum: f.num,
-        sortKeyDen: f.den,
-        leftDisplay: `Hình phân số (${i + 1})`,
-        leftVisual: {
-          kind: 'fraction_model',
-          mode: i % 2 === 0 ? 'circle' : 'bar',
-          items: [{ num: f.num, den: f.den, color: i % 2 === 0 ? 'mint' : 'sky' }],
-          showNumericLabels: false,
-        },
-        rightDisplay: `${f.num}/${f.den}`,
-        explainText: `Hình chia làm ${f.den} phần bằng nhau, tô màu ${f.num} phần nên biểu diễn phân số ${f.num}/${f.den}.`,
-      });
-    }
-  }
-
-  // 3. Year <-> Roman century (round century trap!)
-  const centurySpecs = shuffle(rng, [
-    { year: 1700, c: 17 },
-    { year: 1800, c: 18 },
-    { year: 1900, c: 19 },
-    { year: 2000, c: 20 },
-    { year: 2025, c: 21 },
-  ]);
-  for (let i = 0; i < 2; i++) {
-    const cs = centurySpecs[i];
-    const roman = toRomanCentury(cs.c);
-    pool.push({
-      sortKeyNum: cs.c,
-      sortKeyDen: 1,
-      leftDisplay: `Năm ${cs.year}`,
-      rightDisplay: `Thế kỉ ${roman}`,
-      explainText:
-        cs.year % 100 === 0
-          ? `Năm tròn trăm ${cs.year} là năm cuối cùng của thế kỉ ${roman}.`
-          : `Năm ${cs.year} nằm trong khoảng ${(cs.c - 1) * 100 + 1}–${cs.c * 100}, thuộc thế kỉ ${roman}.`,
-      trapTag: 'nam_tron_tram_the_ki',
-    });
-  }
-
-  // 4. ProtractorAngleVisualPayload <-> Angle type / degree
-  const angleSpecs = shuffle(rng, [
-    { deg: 45, label: 'Góc nhọn (45°)' },
-    { deg: 90, label: 'Góc vuông (90°)' },
-    { deg: 120, label: 'Góc tù (120°)' },
-    { deg: 150, label: 'Góc tù (150°)' },
-  ]);
-  for (let i = 0; i < 2; i++) {
-    const as = angleSpecs[i];
-    pool.push({
-      sortKeyNum: as.deg,
-      sortKeyDen: 1,
-      leftDisplay: `Hình góc (${i + 1})`,
-      leftVisual: {
-        kind: 'protractor_angle',
-        degrees: as.deg,
-        baseRotation: i === 0 ? 0 : 15,
-        vertexLabel: 'O',
-        ray1Label: 'x',
-        ray2Label: 'y',
-        showProtractorDefault: true,
-        hideDegreeLabel: true,
-      },
-      rightDisplay: as.label,
-      explainText: `Đọc trên thước đo góc, góc này có số đo bằng ${as.deg}° (${as.label}).`,
-    });
-  }
-
-  // 5. Unit conversions (mass, time, area)
-  const tan = randInt(rng, 2, 6);
-  const ta = randInt(rng, 1, 8);
-  const kgVal = tan * 1_000 + ta * 100;
-  pool.push({
-    sortKeyNum: kgVal,
-    sortKeyDen: 1,
-    leftDisplay: `${tan} tấn ${ta} tạ`,
-    rightDisplay: `${formatViNumber(kgVal)} kg`,
-    explainText: `${tan} tấn = ${formatViNumber(tan * 1_000)} kg, ${ta} tạ = ${ta * 100} kg → Tổng = ${formatViNumber(kgVal)} kg.`,
-  });
-
-  const gio = randInt(rng, 2, 4);
-  const phut = pick(rng, [15, 25, 35, 45]);
-  const phutVal = gio * 60 + phut;
-  pool.push({
-    sortKeyNum: phutVal,
-    sortKeyDen: 1,
-    leftDisplay: `${gio} giờ ${phut} phút`,
-    rightDisplay: `${phutVal} phút`,
-    explainText: `${gio} giờ = ${gio * 60} phút; ${gio * 60} + ${phut} = ${phutVal} phút.`,
-  });
-
-  if (semester !== 'hk1') {
-    const m2 = randInt(rng, 2, 7);
-    const dm2 = randInt(rng, 3, 9);
-    const dm2Val = m2 * 100 + dm2;
-    pool.push({
-      sortKeyNum: dm2Val,
-      sortKeyDen: 1,
-      leftDisplay: `${m2} m² ${dm2} dm²`,
-      rightDisplay: `${dm2Val} dm²`,
-      explainText: `1 m² = 100 dm² nên ${m2} m² ${dm2} dm² = ${dm2Val} dm².`,
-      trapTag: 'don_vi_dien_tich_100',
-    });
-  }
-
-  // 6. Fast calc & Order of ops expressions <-> value
-  const k25 = semester === 'hk1' ? randInt(rng, 2, 9) : randInt(rng, 4, 17);
-  pool.push({
-    sortKeyNum: k25 * 100,
-    sortKeyDen: 1,
-    leftDisplay: `25 × ${k25} × 4`,
-    rightDisplay: formatViNumber(k25 * 100),
-    explainText: `Nhóm (25 × 4) × ${k25} = 100 × ${k25} = ${formatViNumber(k25 * 100)}.`,
-  });
-
-  const k125 = randInt(rng, 3, 9);
-  pool.push({
-    sortKeyNum: k125 * 1_000,
-    sortKeyDen: 1,
-    leftDisplay: `125 × ${k125} × 8`,
-    rightDisplay: formatViNumber(k125 * 1_000),
-    explainText: `Nhóm (125 × 8) × ${k125} = 1 000 × ${k125} = ${formatViNumber(k125 * 1_000)}.`,
-  });
-
-  const opB = randInt(rng, 4, 12);
-  const opC = randInt(rng, 3, 7);
-  const opA = opB * opC + randInt(rng, 11, 49);
-  const opVal = opA - opB * opC;
-  pool.push({
-    sortKeyNum: opVal,
-    sortKeyDen: 1,
-    leftDisplay: `${opA} - ${opB} × ${opC}`,
-    rightDisplay: String(opVal),
-    explainText: `Tính nhân trước: ${opB} × ${opC} = ${opB * opC}; sau đó ${opA} - ${opB * opC} = ${opVal}.`,
-    trapTag: 'thu_tu_phep_tinh',
-  });
-
-  if (semester !== 'hk1') {
-    const dBase = randInt(rng, 11, 29);
-    pool.push({
-      sortKeyNum: dBase * 100,
-      sortKeyDen: 1,
-      leftDisplay: `${dBase} × 99 + ${dBase}`,
-      rightDisplay: formatViNumber(dBase * 100),
-      explainText: `${dBase} × (99 + 1) = ${dBase} × 100 = ${formatViNumber(dBase * 100)}.`,
-    });
-  }
-
-  // 7. Large number <-> Vietnamese reading
-  const bigNums = shuffle(rng, [
-    405_000,
-    1_020_000,
-    305_215,
-    2_005_000,
-    level === 'truong' ? 50_040 : 12_004_000,
-  ]);
-  for (let i = 0; i < 2; i++) {
-    const bn = bigNums[i];
-    const word = capitalizeFirst(numberToVietnameseLarge(bn));
-    pool.push({
-      sortKeyNum: bn,
-      sortKeyDen: 1,
-      leftDisplay: formatViNumber(bn),
-      rightDisplay: word,
-      explainText: `Số ${formatViNumber(bn)} đọc là "${word}".`,
-    });
+  for (let i = 0; i < archetypes.length; i++) {
+    const arch = archetypeDeck.next();
+    pool.push(...buildMatchingArchetypePairs4(arch, rng, semester, level));
   }
 
   // Extra clean integer expression backups so we NEVER run short of strictly distinct pairs
@@ -329,7 +528,7 @@ function buildMatchingCandidatePool4(
     });
   }
 
-  return shuffle(rng, pool);
+  return pool;
 }
 
 export function generateMatchingSet4(options: GeneratorOptions): MatchingGameSet {
@@ -363,7 +562,6 @@ export function generateMatchingSet4(options: GeneratorOptions): MatchingGameSet
       numericValue: cand.sortKeyNum / cand.sortKeyDen,
     };
 
-    // Strict BigInt distinctness across all pairs
     if (pairs.some((existing) => compareExactKey(existing, keyProbe) === 0)) {
       continue;
     }
@@ -459,9 +657,8 @@ function buildSortingPoolByDimension(
       [7, 4],
     ];
     return rawFracs.map(([num, den]) => {
-      // At tinh/quoc_gia, display occasional unsimplified forms (e.g. 2/6) while keeping exact sortKey!
-      const useScaled = (level === 'tinh' || level === 'quoc_gia') && rng() < 0.25 && den <= 6;
-      const mult = useScaled ? 2 : 1;
+      const useScaled = (level === 'tinh' || level === 'quoc_gia') && rng() < 0.3 && den <= 6;
+      const mult = useScaled ? pick(rng, [2, 3]) : 1;
       const dNum = num * mult;
       const dDen = den * mult;
       const s = simplify({ num, den });
@@ -480,7 +677,6 @@ function buildSortingPoolByDimension(
   }
 
   if (dimension === 'mass') {
-    // All sortKeyNum in GRAMS (exact integer!)
     const specs: Array<{ display: string; grams: number; explain: string }> = [
       { display: '250 g', grams: 250, explain: '250 g' },
       { display: '500 g', grams: 500, explain: '500 g' },
@@ -516,7 +712,6 @@ function buildSortingPoolByDimension(
   }
 
   if (dimension === 'time') {
-    // All sortKeyNum in SECONDS (exact integer!)
     const isHk1 = semester === 'hk1';
     const specs: Array<{ display: string; sec: number; explain: string }> = [
       { display: '30 giây', sec: 30, explain: '30 giây' },
@@ -562,7 +757,6 @@ function buildSortingPoolByDimension(
   }
 
   if (dimension === 'area') {
-    // All sortKeyNum in mm² (exact integer! 1 cm² = 100 mm², 1 dm² = 10 000 mm², 1 m² = 1 000 000 mm²)
     const specs: Array<{ display: string; mm2: number; explain: string }> = [
       { display: '80 mm²', mm2: 80, explain: '80 mm²' },
       { display: '2 cm²', mm2: 200, explain: '2 cm² = 200 mm²' },
@@ -595,7 +789,7 @@ function buildSortingPoolByDimension(
     }));
   }
 
-  // 'number': large numbers & arithmetic expressions
+  // 'number': varied representation styles (plain, a + b, a - b, a × 10/100) within single 'number' dimension
   const baseVals = new Set<number>();
   const scale = level === 'truong' ? 1_000 : level === 'huyen' ? 10_000 : 100_000;
   while (baseVals.size < 22) {
@@ -604,7 +798,7 @@ function buildSortingPoolByDimension(
   }
   const arr = Array.from(baseVals);
   return arr.map((v, idx) => {
-    if (idx % 3 === 1) {
+    if (idx % 4 === 1) {
       const b = randInt(rng, 20, Math.min(400, Math.floor(v / 2)));
       const a = v - b;
       return {
@@ -616,7 +810,7 @@ function buildSortingPoolByDimension(
         explainText: `${formatViNumber(a)} + ${formatViNumber(b)} = ${formatViNumber(v)}.`,
       };
     }
-    if (idx % 3 === 2) {
+    if (idx % 4 === 2) {
       const b = randInt(rng, 15, 300);
       const a = v + b;
       return {
@@ -626,6 +820,16 @@ function buildSortingPoolByDimension(
         sortKeyDen: 1,
         dimension: 'number',
         explainText: `${formatViNumber(a)} - ${formatViNumber(b)} = ${formatViNumber(v)}.`,
+      };
+    }
+    if (idx % 4 === 3 && v % 10 === 0) {
+      return {
+        display: `${formatViNumber(v / 10)} × 10`,
+        numericValue: v,
+        sortKeyNum: v,
+        sortKeyDen: 1,
+        dimension: 'number',
+        explainText: `${formatViNumber(v / 10)} × 10 = ${formatViNumber(v)}.`,
       };
     }
     return {
@@ -645,7 +849,7 @@ export function generateSortingGrid4(options: GeneratorOptions): SortingGameSet 
 
   const itemCount = level === 'truong' ? 9 : level === 'quoc_gia' ? 16 : 12;
   const gridCols: 3 | 4 = itemCount === 9 ? 3 : 4;
-  const direction: 'asc' | 'desc' = rng() < 0.5 ? 'asc' : 'desc';
+  const direction = pickAlternatingDirection(rng, options.recentHistory?.lastSortDirection);
 
   const dimensions: Array<'fraction' | 'number' | 'mass' | 'time' | 'area'> =
     semester === 'hk1'
@@ -686,18 +890,18 @@ export function generateSortingGrid4(options: GeneratorOptions): SortingGameSet 
 
 export function generateAdventureSet4(options: GeneratorOptions): Question[] {
   const rng = createRng(options.seed);
+  const session = createSetSession4(rng, options.recentHistory);
   const topics: TopicId[] =
     options.semester === 'hk1'
       ? [1, 2, 4, 5, 6, 7, 1, 2, 6, 8]
       : [1, 2, 3, 4, 5, 6, 7, 3, 5, 8];
 
-  return topics.map((topic) =>
-    generateTopicQuestion4Internal(topic, options, rng, 'multiple_choice'),
-  );
+  return topics.map((topic) => session.drawUnique(topic, options, 'multiple_choice'));
 }
 
 export function generateTreasureSet4(options: GeneratorOptions): Question[] {
   const rng = createRng(options.seed);
+  const session = createSetSession4(rng, options.recentHistory);
   const plan: Array<{ topic: TopicId; force: ForceAnswerType4 }> =
     options.semester === 'hk1'
       ? [
@@ -725,13 +929,12 @@ export function generateTreasureSet4(options: GeneratorOptions): Question[] {
           { topic: 8, force: 'any_input' },
         ];
 
-  return plan.map((slot) =>
-    generateTopicQuestion4Internal(slot.topic, options, rng, slot.force),
-  );
+  return plan.map((slot) => session.drawUnique(slot.topic, options, slot.force));
 }
 
 export function generateMixedFinalSet4(options: GeneratorOptions): Question[] {
   const rng = createRng(options.seed);
+  const session = createSetSession4(rng, options.recentHistory);
   const mcTopics: TopicId[] =
     options.semester === 'hk1' ? [1, 4, 5, 7, 8] : [1, 3, 4, 5, 8];
   const inputPlan: Array<{ topic: TopicId; force: ForceAnswerType4 }> =
@@ -751,31 +954,26 @@ export function generateMixedFinalSet4(options: GeneratorOptions): Question[] {
           { topic: 7, force: 'number_input' },
         ];
 
-  const mcQuestions = mcTopics.map((t) =>
-    generateTopicQuestion4Internal(t, options, rng, 'multiple_choice'),
-  );
-  const inputQuestions = inputPlan.map((slot) =>
-    generateTopicQuestion4Internal(slot.topic, options, rng, slot.force),
-  );
-
   const result: Question[] = [];
   for (let i = 0; i < 5; i++) {
-    result.push(mcQuestions[i]);
-    result.push(inputQuestions[i]);
+    result.push(session.drawUnique(mcTopics[i], options, 'multiple_choice'));
+    result.push(session.drawUnique(inputPlan[i].topic, options, inputPlan[i].force));
   }
   return result;
 }
 
 export function generatePracticeSet4(options: GeneratorOptions & { count: number }): Question[] {
   const rng = createRng(options.seed);
+  const session = createSetSession4(rng, options.recentHistory);
   const count = Math.max(1, options.count || 10);
   const defaultTopics: TopicId[] =
     options.semester === 'hk1' ? [1, 2, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8];
+  const topicDeck = options.topic ? null : new ShuffleDeck(defaultTopics, rng);
 
   const questions: Question[] = [];
   for (let i = 0; i < count; i++) {
-    const topic = options.topic ?? defaultTopics[i % defaultTopics.length];
-    questions.push(generateTopicQuestion4Internal(topic, options, rng));
+    const topic = options.topic ?? topicDeck!.next();
+    questions.push(session.drawUnique(topic, options));
   }
   return questions;
 }
@@ -783,8 +981,10 @@ export function generatePracticeSet4(options: GeneratorOptions & { count: number
 export function generateWorksheet4(
   config: WorksheetConfig,
   allowDivisibilityRules = true,
+  recentHistory?: RecentQuestionHistory,
 ): Question[] {
   const rng = createRng();
+  const session = createSetSession4(rng, recentHistory);
   const count = Math.max(1, config.questionCount);
   const rawTopics: TopicId[] =
     config.topics.length > 0
@@ -796,6 +996,7 @@ export function generateWorksheet4(
     config.semester === 'hk1' ? rawTopics.filter((t) => t !== 3) : rawTopics;
   const topics: TopicId[] =
     filteredTopics.length > 0 ? filteredTopics : [1, 2, 4, 5, 6, 7, 8];
+  const topicDeck = new ShuffleDeck(topics, rng);
 
   const genOpts: GeneratorOptions = {
     grade: 4,
@@ -803,15 +1004,16 @@ export function generateWorksheet4(
     level: config.level,
     allowDivisibilityRules,
     highlightKeywords: true,
+    recentHistory,
   };
 
   const questions: Question[] = [];
   for (let i = 0; i < count; i++) {
-    const topic = topics[i % topics.length];
-    let q = generateTopicQuestion4Internal(topic, genOpts, rng);
+    const topic = topicDeck.next();
+    let q = session.drawUnique(topic, genOpts);
     if (!config.includeVisuals && q.visualPayload) {
       for (let retry = 0; retry < 6; retry++) {
-        const cand = generateTopicQuestion4Internal(topic, genOpts, rng);
+        const cand = session.drawUnique(topic, genOpts);
         if (!cand.visualPayload) {
           q = cand;
           break;
@@ -980,7 +1182,6 @@ export function createMistakeQuestionFromPair4(
     !/^\d+\/\d+$/.test(correct) &&
     !/\d/.test(correct);
 
-  // Generate style-matched distractors so we always have 4 unique, mathematically distinct options
   let options: string[];
   if (/^\d+\/\d+$/.test(correct)) {
     const [n, d] = correct.split('/').map(Number);
@@ -1050,28 +1251,31 @@ export function createMistakeQuestionFromPair4(
     : `Chọn đáp án có giá trị BẰNG với "${promptCard.display}":`;
   const promptRef = promptCard.subVisual ? 'hình bên trên' : `"${promptCard.display}"`;
 
-  return {
-    id: uid('g4_msq_pair', rng),
-    grade: 4,
-    topic: 2,
-    semester,
-    level,
-    promptText,
-    highlightKeywords: kw4({ semester, level, highlightKeywords: true }, ['BẰNG', 'TƯƠNG ĐƯƠNG']),
-    visualPayload,
-    answerType: 'multiple_choice',
-    correctAnswer: correct,
-    options,
-    trapTag: pair.trapTag,
-    kidExplanationSteps: [
-      pair.explainText,
-      `Đáp án chính xác ghép cặp với ${promptRef} là "${correct}".`,
-      cleanWrong
-        ? `Lưu ý: "${cleanWrong}" không khớp giá trị với thẻ này.`
-        : 'Hãy kiểm tra kỹ đơn vị hoặc rút gọn trước khi ghép cặp.',
-    ],
-    hintText: 'Đổi về cùng đơn vị hoặc tính giá trị rút gọn trước khi chọn cặp tương ứng.',
-  };
+  return attachDiversityMetadata(
+    {
+      id: uid('g4_msq_pair', rng),
+      grade: 4,
+      topic: 2,
+      semester,
+      level,
+      promptText,
+      highlightKeywords: kw4({ semester, level, highlightKeywords: true }, ['BẰNG', 'TƯƠNG ĐƯƠNG']),
+      visualPayload,
+      answerType: 'multiple_choice',
+      correctAnswer: correct,
+      options,
+      trapTag: pair.trapTag,
+      kidExplanationSteps: [
+        pair.explainText,
+        `Đáp án chính xác ghép cặp với ${promptRef} là "${correct}".`,
+        cleanWrong
+          ? `Lưu ý: "${cleanWrong}" không khớp giá trị với thẻ này.`
+          : 'Hãy kiểm tra kỹ đơn vị hoặc rút gọn trước khi ghép cặp.',
+      ],
+      hintText: 'Đổi về cùng đơn vị hoặc tính giá trị rút gọn trước khi chọn cặp tương ứng.',
+    },
+    'g4_mistake_pair',
+  );
 }
 
 export function createMistakeQuestionFromSorting4(
@@ -1086,7 +1290,6 @@ export function createMistakeQuestionFromSorting4(
   const correctDisplay = expectedItem.display;
   const dim = expectedItem.dimension ?? 'number';
 
-  // Build 3 extra strictly worse distractors so expectedItem is uniquely first among 4 options
   const distractors: string[] = [];
   if (clickedItem.display && clickedItem.display !== correctDisplay) {
     distractors.push(clickedItem.display);
@@ -1161,31 +1364,34 @@ export function createMistakeQuestionFromSorting4(
         ? 5
         : 1;
 
-  return {
-    id: uid('g4_msq_sort', rng),
-    grade: 4,
-    topic,
-    semester,
-    level,
-    promptText: `Khi sắp xếp theo thứ tự ${dirLabel}, trong 4 giá trị dưới đây, giá trị nào cần chọn ĐẦU TIÊN?`,
-    highlightKeywords: kw4({ semester, level, highlightKeywords: true }, [
-      direction === 'asc' ? 'TĂNG DẦN' : 'GIẢM DẦN',
-      'ĐẦU TIÊN',
-    ]),
-    answerType: 'multiple_choice',
-    correctAnswer: correctDisplay,
-    options,
-    trapTag: 'nham_tang_giam',
-    kidExplanationSteps: [
-      `Giá trị cần chọn đầu tiên là "${expectedItem.display}" (${expectedItem.explainText}).`,
-      `Ô bạn đã bấm nhầm là "${clickedItem.display}" (${clickedItem.explainText}).`,
-      direction === 'asc'
-        ? `Khi xếp TĂNG DẦN phải chọn giá trị BÉ nhất trước nên "${expectedItem.display}" đứng trước "${clickedItem.display}".`
-        : `Khi xếp GIẢM DẦN phải chọn giá trị LỚN nhất trước nên "${expectedItem.display}" đứng trước "${clickedItem.display}".`,
-    ],
-    hintText:
-      direction === 'asc'
-        ? 'TĂNG DẦN là từ BÉ đến LỚN — đổi về cùng đơn vị (hoặc quy đồng) rồi chọn giá trị nhỏ nhất.'
-        : 'GIẢM DẦN là từ LỚN đến BÉ — đổi về cùng đơn vị (hoặc quy đồng) rồi chọn giá trị lớn nhất.',
-  };
+  return attachDiversityMetadata(
+    {
+      id: uid('g4_msq_sort', rng),
+      grade: 4,
+      topic,
+      semester,
+      level,
+      promptText: `Khi sắp xếp theo thứ tự ${dirLabel}, trong 4 giá trị dưới đây, giá trị nào cần chọn ĐẦU TIÊN?`,
+      highlightKeywords: kw4({ semester, level, highlightKeywords: true }, [
+        direction === 'asc' ? 'TĂNG DẦN' : 'GIẢM DẦN',
+        'ĐẦU TIÊN',
+      ]),
+      answerType: 'multiple_choice',
+      correctAnswer: correctDisplay,
+      options,
+      trapTag: 'nham_tang_giam',
+      kidExplanationSteps: [
+        `Giá trị cần chọn đầu tiên là "${expectedItem.display}" (${expectedItem.explainText}).`,
+        `Ô bạn đã bấm nhầm là "${clickedItem.display}" (${clickedItem.explainText}).`,
+        direction === 'asc'
+          ? `Khi xếp TĂNG DẦN phải chọn giá trị BÉ nhất trước nên "${expectedItem.display}" đứng trước "${clickedItem.display}".`
+          : `Khi xếp GIẢM DẦN phải chọn giá trị LỚN nhất trước nên "${expectedItem.display}" đứng trước "${clickedItem.display}".`,
+      ],
+      hintText:
+        direction === 'asc'
+          ? 'TĂNG DẦN là từ BÉ đến LỚN — đổi về cùng đơn vị (hoặc quy đồng) rồi chọn giá trị nhỏ nhất.'
+          : 'GIẢM DẦN là từ LỚN đến BÉ — đổi về cùng đơn vị (hoặc quy đồng) rồi chọn giá trị lớn nhất.',
+    },
+    'g4_mistake_sort',
+  );
 }

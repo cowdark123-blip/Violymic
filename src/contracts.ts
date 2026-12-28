@@ -13,6 +13,7 @@ import type {
   MockExamRoundResult,
   NavTab,
   Question,
+  RecentQuestionHistory,
   Semester,
   SortingGameSet,
   SortingItem,
@@ -315,6 +316,7 @@ export interface GeneratorOptions {
   allowDivisibilityRules?: boolean;
   requireSimplifiedFraction?: boolean;
   highlightKeywords?: boolean;
+  recentHistory?: RecentQuestionHistory;
 }
 
 export interface ValidationResult {
