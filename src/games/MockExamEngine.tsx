@@ -43,6 +43,7 @@ import type {
 import { calculateExamReward, calculateMedalTitle } from '../utils/gamification';
 import { playClick, playFanfare, playRoundComplete } from '../utils/sound';
 import { speakVietnamese, stopSpeech } from '../utils/tts';
+import { formatAnswerWithUnit } from '../pages/extraPrefs';
 import { VisualRenderer } from '../visuals/VisualRenderer';
 import { Mascot } from '../components/Mascot';
 import { AdventureClimbGame } from './AdventureClimbGame';
@@ -65,9 +66,14 @@ function formatMMSS(totalSeconds: number): string {
 
 function buildRoundPayloads(
   config: MockExamConfig,
-  opts: { allowCarryOver10: boolean; allowDivisibilityRules: boolean },
+  opts: {
+    allowCarryOver10: boolean;
+    allowDivisibilityRules: boolean;
+    highlightKeywords: boolean;
+  },
 ): RoundPayload[] {
-  const highlightKeywords = config.level === 'truong' || config.level === 'huyen';
+  const highlightKeywords =
+    opts.highlightKeywords && (config.level === 'truong' || config.level === 'huyen');
   const baseOpts = {
     grade: config.grade,
     semester: config.semester,
@@ -153,11 +159,16 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
   const roundResultsRef = useRef<MockExamRoundResult[]>([]);
   const elapsedRef = useRef(0);
 
+  const examHighlightKeywords =
+    gradeState.settings.highlightKeywords &&
+    (config.level === 'truong' || config.level === 'huyen');
+
   const payloads = useMemo(
     () =>
       buildRoundPayloads(config, {
         allowCarryOver10: gradeState.settings.allowCarryOver10,
         allowDivisibilityRules: gradeState.settings.allowDivisibilityRules,
+        highlightKeywords: gradeState.settings.highlightKeywords,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [config, attemptKey],
@@ -213,7 +224,7 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
     [gradeState.settings.reducedMotionOverride, config, onExamComplete],
   );
 
-  // Elapsed & countdown timer while actively playing
+  // Elapsed timer while actively playing
   useEffect(() => {
     if (phase !== 'playing') return;
 
@@ -221,16 +232,30 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
       setElapsedSeconds((prev) => {
         const next = prev + 1;
         elapsedRef.current = next;
-        if (config.durationSeconds > 0 && next >= config.durationSeconds) {
-          window.clearInterval(timerId);
-          finalizeExam(roundResultsRef.current, next);
-        }
         return next;
       });
     }, 1000);
 
     return () => window.clearInterval(timerId);
-  }, [config.durationSeconds, finalizeExam, phase]);
+  }, [phase]);
+
+  // Auto-submit when countdown expires (only when timer is enabled)
+  useEffect(() => {
+    if (
+      phase === 'playing' &&
+      gradeState.settings.enableTimer &&
+      config.durationSeconds > 0 &&
+      elapsedSeconds >= config.durationSeconds
+    ) {
+      finalizeExam(roundResultsRef.current, elapsedSeconds);
+    }
+  }, [
+    phase,
+    gradeState.settings.enableTimer,
+    config.durationSeconds,
+    elapsedSeconds,
+    finalizeExam,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -498,7 +523,8 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
                 const q = entry.question;
                 const visual = q.explainVisualPayload ?? q.visualPayload;
                 const trapLabel = q.trapTag ? TRAP_LABELS[q.trapTag] : null;
-                const unitSuffix = q.unit ? ` ${q.unit}` : '';
+                const formattedCorrect = formatAnswerWithUnit(q.correctAnswer, q.unit);
+                const formattedWrong = formatAnswerWithUnit(entry.wrongAnswer, q.unit);
 
                 return (
                   <article
@@ -520,7 +546,7 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
                         onClick={() => {
                           playClick();
                           speakVietnamese(
-                            `${q.promptText}. Đáp án đúng là ${q.correctAnswer}${unitSuffix}. ${q.kidExplanationSteps.join('. ')}`,
+                            `${q.promptText}. Đáp án đúng là ${formattedCorrect}. ${q.kidExplanationSteps.join('. ')}`,
                             { force: true },
                           );
                         }}
@@ -533,11 +559,10 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
 
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-pill border border-danger bg-danger-soft px-3 py-1 font-num text-sm font-bold text-danger-strong">
-                        Bé chọn: {entry.wrongAnswer}
+                        Bé chọn: {formattedWrong || entry.wrongAnswer}
                       </span>
                       <span className="rounded-pill border border-mint bg-mint-soft px-3 py-1 font-num text-sm font-bold text-mint-strong">
-                        Đáp án đúng: {q.correctAnswer}
-                        {unitSuffix}
+                        Đáp án đúng: {formattedCorrect}
                       </span>
                     </div>
 
@@ -818,6 +843,7 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
                 semester={config.semester}
                 mode="exam"
                 requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                highlightKeywords={examHighlightKeywords}
                 ttsEnabled={gradeState.settings.ttsEnabled}
                 mascotId={gradeState.progress.selectedMascot}
                 onComplete={handleRoundFinished}
@@ -833,6 +859,7 @@ export const MockExamEngine: React.FC<MockExamEngineProps> = ({
                 semester={config.semester}
                 mode="exam"
                 requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                highlightKeywords={examHighlightKeywords}
                 ttsEnabled={gradeState.settings.ttsEnabled}
                 onComplete={handleRoundFinished}
               />

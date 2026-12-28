@@ -19,6 +19,7 @@ import {
 import {
   getTopicMeta,
   GRADE_LABELS,
+  isTopicSupportedInSemester,
   LEVEL_LABELS,
   SEMESTER_LABELS,
   type WorksheetConfig,
@@ -64,7 +65,7 @@ interface GateChallenge {
   answer: number;
 }
 
-const GATE_CHALLENGES: GateChallenge[] = [
+const GATE_CHALLENGES_G1: GateChallenge[] = [
   { prompt: '27 + 38 = ?', answer: 65 },
   { prompt: '7 × 8 = ?', answer: 56 },
   { prompt: '46 + 29 = ?', answer: 75 },
@@ -75,13 +76,25 @@ const GATE_CHALLENGES: GateChallenge[] = [
   { prompt: '74 - 29 = ?', answer: 45 },
 ];
 
+const GATE_CHALLENGES_G4: GateChallenge[] = [
+  { prompt: '14 × 13 = ?', answer: 182 },
+  { prompt: '16 × 12 = ?', answer: 192 },
+  { prompt: '23 × 11 = ?', answer: 253 },
+  { prompt: '18 × 15 = ?', answer: 270 },
+  { prompt: '17 × 14 = ?', answer: 238 },
+  { prompt: '19 × 12 = ?', answer: 228 },
+  { prompt: '24 × 13 = ?', answer: 312 },
+  { prompt: '15 × 16 = ?', answer: 240 },
+];
+
 const TOPIC_IDS: TopicId[] = [1, 2, 3, 4, 5, 6, 7, 8];
 const SEMESTERS: Semester[] = ['hk1', 'hk2', 'all'];
 const LEVELS: Level[] = ['truong', 'huyen', 'tinh', 'quoc_gia'];
 
-function pickRandomChallenge(excludePrompt?: string): GateChallenge {
-  const pool = GATE_CHALLENGES.filter((c) => c.prompt !== excludePrompt);
-  return pool[Math.floor(Math.random() * pool.length)] ?? GATE_CHALLENGES[0];
+function pickRandomChallenge(grade: Grade, excludePrompt?: string): GateChallenge {
+  const source = grade === 4 ? GATE_CHALLENGES_G4 : GATE_CHALLENGES_G1;
+  const pool = source.filter((c) => c.prompt !== excludePrompt);
+  return pool[Math.floor(Math.random() * pool.length)] ?? source[0];
 }
 
 export function ParentPage({
@@ -100,7 +113,9 @@ export function ParentPage({
 
   // Parental Gate state
   const [unlocked, setUnlocked] = useState<boolean>(false);
-  const [challenge, setChallenge] = useState<GateChallenge>(() => pickRandomChallenge());
+  const [challenge, setChallenge] = useState<GateChallenge>(() =>
+    pickRandomChallenge(activeGrade),
+  );
   const [gateInput, setGateInput] = useState<string>('');
   const [gateError, setGateError] = useState<string>('');
 
@@ -136,6 +151,7 @@ export function ParentPage({
     setWsSemester(gradeState.settings.defaultSemester);
     setWsLevel(gradeState.settings.defaultLevel);
     setChildNameDraft(gradeState.settings.childName);
+    setChallenge(pickRandomChallenge(activeGrade));
   }, [
     activeGrade,
     gradeState.settings.childName,
@@ -159,7 +175,7 @@ export function ParentPage({
     } else {
       playWrong();
       setGateError('Kết quả chưa đúng, phụ huynh vui lòng thử lại phép tính mới.');
-      setChallenge((prev) => pickRandomChallenge(prev.prompt));
+      setChallenge((prev) => pickRandomChallenge(activeGrade, prev.prompt));
       setGateInput('');
     }
   };
@@ -187,11 +203,34 @@ export function ParentPage({
     });
   };
 
+  const supportedWsTopicIds = useMemo(
+    () =>
+      TOPIC_IDS.filter((id) =>
+        isTopicSupportedInSemester(activeGrade, id, wsSemester),
+      ),
+    [activeGrade, wsSemester],
+  );
+
+  const effectiveWsTopics = useMemo(
+    () =>
+      wsTopics.filter((id) =>
+        isTopicSupportedInSemester(activeGrade, id, wsSemester),
+      ),
+    [wsTopics, activeGrade, wsSemester],
+  );
+
   const handleToggleWorksheetTopic = (topicId: TopicId) => {
+    if (!isTopicSupportedInSemester(activeGrade, topicId, wsSemester)) return;
     playClick();
     setWsTopics((prev) => {
       if (prev.includes(topicId)) {
-        return prev.length > 1 ? prev.filter((id) => id !== topicId) : prev;
+        const remainingSupported = prev.filter(
+          (id) =>
+            id !== topicId && isTopicSupportedInSemester(activeGrade, id, wsSemester),
+        );
+        return remainingSupported.length >= 1
+          ? prev.filter((id) => id !== topicId)
+          : prev;
       }
       return [...prev, topicId].sort((a, b) => a - b);
     });
@@ -199,13 +238,15 @@ export function ParentPage({
 
   const handleGenerateWorksheet = () => {
     playClick();
+    const finalTopics =
+      effectiveWsTopics.length > 0 ? effectiveWsTopics : supportedWsTopicIds;
     const config: WorksheetConfig = {
       grade: activeGrade,
       title: wsTitle.trim() || `Phiếu Luyện Tập Violympic Toán ${activeGrade}`,
       studentName: settings.childName,
       semester: wsSemester,
       level: wsLevel,
-      topics: wsTopics,
+      topics: finalTopics,
       questionCount: wsCount,
       includeAnswerKey: wsIncludeAnswers,
       includeVisuals: wsIncludeVisuals,
@@ -356,7 +397,7 @@ export function ParentPage({
                 type="button"
                 onClick={() => {
                   playClick();
-                  setChallenge((prev) => pickRandomChallenge(prev.prompt));
+                  setChallenge((prev) => pickRandomChallenge(activeGrade, prev.prompt));
                   setGateError('');
                   setGateInput('');
                 }}
@@ -403,7 +444,7 @@ export function ParentPage({
           onClick={() => {
             playClick();
             setUnlocked(false);
-            setChallenge(pickRandomChallenge());
+            setChallenge(pickRandomChallenge(activeGrade));
           }}
           className="transition-tactile inline-flex min-h-[44px] items-center gap-2 rounded-pill border-2 border-line-strong bg-surface px-4 py-2 text-sm font-bold text-ink hover:border-peach-strong hover:text-peach-strong"
         >
@@ -739,39 +780,53 @@ export function ParentPage({
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-bold text-ink">
-                Chọn chuyên đề đưa vào phiếu ({wsTopics.length}/8)
+                Chọn chuyên đề đưa vào phiếu ({effectiveWsTopics.length}/{supportedWsTopicIds.length})
               </p>
               <button
                 type="button"
                 onClick={() => {
                   playClick();
-                  setWsTopics([...TOPIC_IDS]);
+                  setWsTopics([...supportedWsTopicIds]);
                 }}
                 className="text-xs font-bold text-sky-strong hover:underline"
               >
-                Chọn tất cả 8 chuyên đề
+                Chọn tất cả chuyên đề phù hợp
               </button>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {TOPIC_IDS.map((id) => {
-                const checked = wsTopics.includes(id);
+                const supported = isTopicSupportedInSemester(
+                  activeGrade,
+                  id,
+                  wsSemester,
+                );
+                const checked = supported && wsTopics.includes(id);
                 return (
                   <button
                     key={id}
                     type="button"
+                    disabled={!supported}
                     onClick={() => handleToggleWorksheetTopic(id)}
                     aria-pressed={checked}
                     className={`transition-tactile flex min-h-[48px] items-center justify-between gap-2 rounded-card border-2 px-3 py-2 text-left text-xs font-bold ${
-                      checked
-                        ? 'border-mint-strong bg-mint-soft text-mint-strong'
-                        : 'border-line bg-surface text-ink-muted'
+                      !supported
+                        ? 'border-line bg-surface/60 text-ink-muted opacity-65 cursor-not-allowed'
+                        : checked
+                          ? 'border-mint-strong bg-mint-soft text-mint-strong'
+                          : 'border-line bg-surface text-ink-muted'
                     }`}
                   >
                     <span>
                       {id}. {getTopicMeta(activeGrade, id).shortTitle}
                     </span>
-                    {checked && (
-                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {!supported ? (
+                      <span className="shrink-0 rounded-pill border border-honey-strong bg-honey-soft px-1.5 py-0.5 text-[10px] font-bold text-honey-strong whitespace-nowrap">
+                        Chỉ có ở HK2
+                      </span>
+                    ) : (
+                      checked && (
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      )
                     )}
                   </button>
                 );
@@ -943,7 +998,8 @@ export function ParentPage({
                   </p>
                   <p className="text-xs text-ink-muted">
                     Mặc định Tắt để tuân thủ chặt chẽ chương trình Toán 1 GDPT 2018 (chỉ cộng
-                    trừ không nhớ). Chỉ bật khi bé đã vững và muốn thử thách nâng cao.
+                    trừ không nhớ). Chỉ bật khi bé đã vững và muốn thử thách nâng cao. Chỉ áp
+                    dụng ở Học kì 2 và Cả năm (luôn tắt ở Học kì 1).
                   </p>
                 </div>
                 <button

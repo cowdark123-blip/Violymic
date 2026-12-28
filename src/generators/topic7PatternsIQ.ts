@@ -40,8 +40,8 @@ function genArithmeticSequence(rng: Rng, options: GeneratorOptions, asInput: boo
     semester === 'hk1'
       ? [1, 2]
       : level === 'truong'
-        ? [1, 2, 5]
-        : [1, 2, 5, 10];
+        ? [1, 2]
+        : [1, 2, 10];
   const step = pick(rng, stepPool);
   const len = 5;
 
@@ -127,7 +127,7 @@ function genArithmeticSequence(rng: Rng, options: GeneratorOptions, asInput: boo
             Math.max(0, ans - 1),
           ],
           0,
-          100,
+          semester === 'hk1' ? 10 : 100,
         ),
     trapTag: isBackward ? 'quy_luat_nguoc' : undefined,
     kidExplanationSteps: [
@@ -309,7 +309,7 @@ export function genNumberPyramid(rng: Rng, options: GeneratorOptions, asInput: b
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), ans + 2], 0, 60),
+      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), ans + 2], 0, semester === 'hk1' ? 10 : 60),
     kidExplanationSteps: steps,
     hintText: `Cộng hai số đứng cạnh nhau ở hàng dưới sẽ ra số ở ngay phía trên chúng.`,
   };
@@ -322,16 +322,19 @@ function genOddOneOut(rng: Rng, options: GeneratorOptions): Question {
     semester === 'hk1'
       ? [
           {
-            prompt: 'Số nào KHÁC LOẠI với các số còn lại? (2, 4, 6, 7)',
-            correct: '7',
-            opts: ['2', '4', '6', '7'],
-            steps: ['Các số 2, 4, 6 đều là số chẵn (chia đều được thành 2 phần bằng nhau).', 'Riêng số 7 là số lẻ nên khác loại.'],
+            prompt: 'Hình nào KHÁC LOẠI với các hình còn lại?',
+            correct: 'Hình tròn',
+            opts: ['Hình vuông', 'Hình chữ nhật', 'Hình tam giác', 'Hình tròn'],
+            steps: [
+              'Hình vuông, hình chữ nhật và hình tam giác đều có các cạnh thẳng.',
+              'Riêng hình tròn có đường viền cong tròn, không có cạnh thẳng nên khác loại.',
+            ],
           },
           {
             prompt: 'Hình nào KHÁC LOẠI với các hình còn lại?',
             correct: 'Khối lập phương',
             opts: ['Hình vuông', 'Hình tròn', 'Hình tam giác', 'Khối lập phương'],
-            steps: ['Hình vuông, hình tròn, hình tam giác đều là hình phẳng.', 'Riêng khối lập phương là hình khối (3D) nên khác loại.'],
+            steps: ['Hình vuông, hình tròn, hình tam giác đều là hình phẳng.', 'Riêng khối lập phương là hình khối nên khác loại.'],
           },
         ]
       : [
@@ -367,7 +370,7 @@ function genOddOneOut(rng: Rng, options: GeneratorOptions): Question {
     correctAnswer: p.correct,
     options: buildStringOptions(rng, p.correct, p.opts, 4),
     kidExplanationSteps: p.steps,
-    hintText: `Tìm điểm giống nhau của 3 đáp án, đáp án còn lại chính là số khác loại.`,
+    hintText: `Tìm điểm giống nhau của 3 đáp án, đáp án còn lại chính là đáp án khác loại.`,
   };
 }
 

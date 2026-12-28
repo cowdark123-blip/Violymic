@@ -272,21 +272,22 @@ export function generateSortingGrid(options: GeneratorOptions): SortingGameSet {
   const rng = createRng(options.seed);
   const { semester, level } = options;
 
-  const itemCount = level === 'truong' ? 9 : level === 'quoc_gia' ? 16 : 12;
+  // HK1 strictly stays in 0..10 (Dirichlet guard: cap at 9 items / 3x3 grid)
+  const isHk1 = semester === 'hk1';
+  const itemCount = isHk1 ? 9 : level === 'truong' ? 9 : level === 'quoc_gia' ? 16 : 12;
   const gridCols: 3 | 4 = itemCount === 9 ? 3 : 4;
   const direction: 'asc' | 'desc' =
     level === 'truong' ? (rng() < 0.65 ? 'asc' : 'desc') : rng() < 0.5 ? 'asc' : 'desc';
 
-  // Ensure value range always has enough strictly distinct integers (e.g., 16 items in hk1 needs 0..19)
   const baseMax = maxRangeFor(semester, level);
-  const effectiveMax = Math.max(baseMax, itemCount + 3);
+  const effectiveMax = isHk1 ? 10 : Math.max(baseMax, itemCount + 3);
   const valuePool: number[] = [];
-  const minVal = semester === 'hk1' && itemCount >= 12 ? 0 : 1;
+  const minVal = isHk1 ? 0 : 1;
   for (let v = minVal; v <= effectiveMax; v++) valuePool.push(v);
   const chosenValues = pickDistinct(rng, valuePool, itemCount);
 
   // Unit consistency: either ALL items are cm lengths OR ALL items are unitless!
-  const allCm = semester !== 'hk1' && rng() < 0.2;
+  const allCm = !isHk1 && rng() < 0.2;
   const usedDisplays = new Set<string>();
 
   const items: SortingItem[] = chosenValues.map((v, idx) => {
@@ -301,6 +302,21 @@ export function generateSortingGrid(options: GeneratorOptions): SortingGameSet {
         const expr = buildExpressionForValue(rng, v, effectiveMax, undefined, 'cm');
         display = expr;
         explainText = `Tính ${expr} = ${v} cm.`;
+      }
+    } else if (isHk1) {
+      // Scale difficulty across levels in HK1 while keeping all values in 0..10
+      const exprRatio = level === 'truong' ? 0.4 : level === 'huyen' ? 0.65 : 0.8;
+      if (level !== 'truong' && idx % 4 === 3) {
+        const word = capitalizeFirst(numberToVietnamese(v));
+        display = word;
+        explainText = `"${word}" là số ${v}.`;
+      } else if (rng() < exprRatio) {
+        const expr = buildExpressionForValue(rng, v, 10);
+        display = expr;
+        explainText = `Tính ${expr} = ${v}.`;
+      } else {
+        display = String(v);
+        explainText = `Giá trị là số ${v}.`;
       }
     } else {
       const styleRoll = idx % 4;
@@ -421,10 +437,11 @@ export function generateWorksheet(
         ? [1, 2, 3, 4, 6, 7, 8]
         : [1, 2, 3, 4, 5, 6, 7, 8];
 
+  const effectiveAllowCarryOver10 = Boolean(allowCarryOver10 && config.semester !== 'hk1');
   const genOpts: GeneratorOptions = {
     semester: config.semester,
     level: config.level,
-    allowCarryOver10,
+    allowCarryOver10: effectiveAllowCarryOver10,
     highlightKeywords: true,
   };
 
@@ -447,6 +464,27 @@ export function generateWorksheet(
   return questions;
 }
 
+function isVisualPlaceholderLabel(display: string): boolean {
+  return /^(Đếm hình|Đồng hồ|Hình\b)/i.test(display.trim());
+}
+
+function evalCardNumericValue(display: string): number | null {
+  const trimmed = display.trim();
+  const plain = /^(\d+)(?:\s*(?:cm|giờ))?$/i.exec(trimmed);
+  if (plain) return Number(plain[1]);
+  const expr = /^(\d+)(?:\s*(?:cm|giờ))?\s*([+-])\s*(\d+)(?:\s*(?:cm|giờ))?$/i.exec(trimmed);
+  if (expr) {
+    const a = Number(expr[1]);
+    const b = Number(expr[3]);
+    return expr[2] === '+' ? a + b : a - b;
+  }
+  const lower = trimmed.toLowerCase();
+  for (let n = 0; n <= 100; n++) {
+    if (numberToVietnamese(n) === lower) return n;
+  }
+  return null;
+}
+
 export function createMistakeQuestionFromPair(
   pair: MatchingPair,
   wrongCardDisplay: string,
@@ -459,31 +497,51 @@ export function createMistakeQuestionFromPair(
   const targetCard = pair.right;
   const isHour = targetCard.display.endsWith('giờ');
   const isCm = targetCard.display.endsWith('cm');
+  const maxVal = isHour ? 12 : semester === 'hk1' ? 10 : 100;
+  const minVal = isHour ? 1 : 0;
 
   const formatLike = (n: number): string => {
-    if (isHour) return `${Math.max(1, Math.min(12, n))} giờ`;
-    if (isCm) return `${Math.max(1, n)} cm`;
-    return String(Math.max(0, n));
+    const clamped = Math.max(minVal, Math.min(maxVal, n));
+    if (isHour) return `${clamped} giờ`;
+    if (isCm) return `${clamped} cm`;
+    return String(clamped);
   };
 
+  const seenNumericValues = new Set<number>([pair.numericValue]);
   const distractorPool: string[] = [];
-  if (
-    wrongCardDisplay &&
-    wrongCardDisplay.trim() !== targetCard.display.trim() &&
-    wrongCardDisplay.trim() !== promptCard.display.trim()
-  ) {
-    distractorPool.push(wrongCardDisplay);
-  }
-  for (const delta of [1, -1, 2, -2, 3, 4]) {
-    const candidate = formatLike(pair.numericValue + delta);
-    if (candidate !== targetCard.display && candidate !== promptCard.display) {
-      distractorPool.push(candidate);
+  const tryPushDistractor = (candidate: string): void => {
+    const trimmed = candidate.trim();
+    if (!trimmed || isVisualPlaceholderLabel(trimmed)) return;
+    if (trimmed === targetCard.display.trim() || trimmed === promptCard.display.trim()) return;
+    const val = evalCardNumericValue(trimmed);
+    if (val !== null) {
+      if (seenNumericValues.has(val)) return;
+      if (semester === 'hk1' && val > 10) return;
+      seenNumericValues.add(val);
     }
+    distractorPool.push(trimmed);
+  };
+
+  if (wrongCardDisplay) {
+    tryPushDistractor(wrongCardDisplay);
+  }
+  for (const delta of [1, -1, 2, -2, 3, -3, 4, -4, 5, -5]) {
+    const nextVal = pair.numericValue + delta;
+    if (nextVal < minVal || nextVal > maxVal) continue;
+    tryPushDistractor(formatLike(nextVal));
   }
 
+  const promptRef =
+    promptCard.subVisual || isVisualPlaceholderLabel(promptCard.display)
+      ? 'hình bên dưới'
+      : `"${promptCard.display}"`;
   const promptText = promptCard.subVisual
     ? 'Quan sát hình bên dưới và chọn đáp án có giá trị BẰNG với hình đó:'
     : `Chọn đáp án có giá trị BẰNG với "${promptCard.display}":`;
+  const showWrongInStep =
+    Boolean(wrongCardDisplay) &&
+    !isVisualPlaceholderLabel(wrongCardDisplay) &&
+    wrongCardDisplay.trim() !== targetCard.display.trim();
 
   return {
     id: uid('msq_pair', rng),
@@ -500,11 +558,13 @@ export function createMistakeQuestionFromPair(
     kidExplanationSteps: [
       pair.explainText,
       `Giá trị đúng là ${pair.numericValue}, khớp với đáp án "${targetCard.display}".`,
-      wrongCardDisplay && wrongCardDisplay !== targetCard.display
-        ? `Lưu ý: "${wrongCardDisplay}" không có cùng giá trị với "${promptCard.display}".`
+      showWrongInStep
+        ? `Lưu ý: "${wrongCardDisplay}" không có cùng giá trị với ${promptRef}.`
         : 'Hãy tính thật cẩn thận từng thẻ trước khi ghép đôi nhé!',
     ],
-    hintText: `Tính giá trị của "${promptCard.display}" rồi tìm đáp án có kết quả giống hệt.`,
+    hintText: promptCard.subVisual
+      ? 'Quan sát thật kĩ hình bên dưới rồi chọn đáp án có giá trị bằng với hình đó.'
+      : `Tính giá trị của "${promptCard.display}" rồi tìm đáp án có kết quả giống hệt.`,
   };
 }
 

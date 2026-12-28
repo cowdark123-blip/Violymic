@@ -80,8 +80,8 @@ function genCompareTwoExpressions(rng: Rng, options: GeneratorOptions): Question
     correctAnswer: sign,
     options: ['>', '<', '='],
     kidExplanationSteps: [
-      `Tính vế trái: ${left.text} = ${left.value}.`,
-      `Tính vế phải: ${right.text} = ${right.value}.`,
+      `Tính bên trái: ${left.text} = ${left.value}.`,
+      `Tính bên phải: ${right.text} = ${right.value}.`,
       `So sánh ${left.value} ${sign} ${right.value} nên điền dấu ${sign}.`,
     ],
     hintText: `Hãy tính kết quả của từng phép tính hai bên trước rồi mới so sánh.`,
@@ -162,7 +162,7 @@ function genOrderingTrap(rng: Rng, options: GeneratorOptions, asInput: boolean):
       correctAnswer: String(ans),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, ans, [oppositeAns, targetArr[0], targetArr[3]], 0, 100),
+        : buildNumericOptions(rng, ans, [oppositeAns, targetArr[0], targetArr[3]], 0, semester === 'hk1' ? 10 : 100),
       trapTag: 'nham_tang_giam',
       kidExplanationSteps: [
         isDesc

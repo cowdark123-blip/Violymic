@@ -38,6 +38,7 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
   level,
   mode,
   requireSimplifiedFraction = true,
+  highlightKeywords,
   ttsEnabled = true,
   onComplete,
   onMistake,
@@ -57,6 +58,7 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
   const mistakesRef = useRef<Array<{ question: Question; wrongAnswer: string }>>([]);
   const startTimeRef = useRef<number>(Date.now());
   const completedRef = useRef<boolean>(false);
+  const advanceTimeoutRef = useRef<number | null>(null);
 
   const questionPoints = useMemo(
     () => buildQuestionPoints(questions.length),
@@ -77,13 +79,22 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
     completedRef.current = false;
 
     return () => {
+      if (advanceTimeoutRef.current !== null) {
+        window.clearTimeout(advanceTimeoutRef.current);
+        advanceTimeoutRef.current = null;
+      }
       stopSpeech();
     };
   }, [questions]);
 
   const currentQuestion = questions[currentIndex];
   const isExam = mode === 'exam';
-  const allowKeywords = isExam ? level === 'truong' || level === 'huyen' : true;
+  const allowKeywords =
+    highlightKeywords !== undefined
+      ? highlightKeywords
+      : isExam
+        ? level === 'truong' || level === 'huyen'
+        : true;
 
   const finishRound = (finalScore: number, finalKeys: number) => {
     if (completedRef.current) return;
@@ -159,7 +170,11 @@ export const TreasureFillGame: React.FC<TreasureFillGameProps> = ({
     }
 
     if (isExam) {
-      window.setTimeout(() => {
+      if (advanceTimeoutRef.current !== null) {
+        window.clearTimeout(advanceTimeoutRef.current);
+      }
+      advanceTimeoutRef.current = window.setTimeout(() => {
+        advanceTimeoutRef.current = null;
         advanceToNext(nextScore, nextKeys);
       }, 240);
     } else if (!correct) {

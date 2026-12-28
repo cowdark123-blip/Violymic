@@ -1,7 +1,7 @@
 import type { GeneratorOptions } from '../../contracts';
 import type { BarChartVisualPayload, Question } from '../../types';
 import { pick, randInt, shuffle, uid, type Rng } from '../rng';
-import { formatViNumber } from '../vietnameseNumbers';
+import { capitalizeFirst, formatViNumber } from '../vietnameseNumbers';
 import {
   buildNumericOptions4,
   buildStringOptions4,
@@ -111,7 +111,7 @@ export function genAreaUnitTrap4(
     topic: 5,
     semester: options.semester,
     level: options.level,
-    promptText: c.prompt.replace('= ...', 'bằng:'),
+    promptText: c.prompt.replace(/=\s*\.\.\.\s*\S+$/, 'bằng:'),
     highlightKeywords: kw4(options, ['m²', 'dm²', 'cm²', 'mm²']),
     answerType: 'multiple_choice',
     correctAnswer: correctStr,
@@ -247,7 +247,7 @@ export function genMixedUnitArithmetic4(
     topic: 5,
     semester: options.semester,
     level: options.level,
-    promptText: c.prompt.replace('= ...', 'bằng:'),
+    promptText: c.prompt.replace(/=\s*\.\.\.\s*\S+$/, 'bằng:'),
     highlightKeywords: kw4(options, c.keywords),
     answerType: 'multiple_choice',
     correctAnswer: correctStr,
@@ -304,7 +304,7 @@ export function genCenturyTrap4(
         ]
       : [
           `Thế kỉ ${roman} kéo dài từ năm ${startYear} đến năm ${endYear}.`,
-          `Vì ${startYear} ≤ ${year} ≤ ${endYear} (tính nhanh: lấy phần trăm là ${Math.floor(year / 100)} cộng thêm 1 = ${century}), nên năm ${year} thuộc ${correctStr}.`,
+          `Vì ${startYear} ≤ ${year} ≤ ${endYear} (tính nhanh: lấy số trăm là ${Math.floor(year / 100)} cộng thêm 1 = ${century}), nên năm ${year} thuộc ${correctStr}.`,
         ],
     hintText:
       'Lưu ý: Năm tròn trăm (như 1900, 2000) là năm cuối của thế kỉ đó — KHÔNG cộng thêm 1!',
@@ -321,16 +321,19 @@ function genBarChartQuestion(
     {
       title: 'Số sách mượn trong tuần của khối 4',
       unit: 'quyển',
+      groupNoun: 'lớp',
       labels: ['4A', '4B', '4C', '4D'],
     },
     {
       title: 'Số cây xanh trồng được của các tổ',
       unit: 'cây',
+      groupNoun: 'tổ',
       labels: ['Tổ 1', 'Tổ 2', 'Tổ 3', 'Tổ 4'],
     },
     {
       title: 'Số điểm 10 đạt được trong tháng',
       unit: 'điểm 10',
+      groupNoun: 'tuần',
       labels: ['Tuần 1', 'Tuần 2', 'Tuần 3', 'Tuần 4'],
     },
   ];
@@ -375,7 +378,7 @@ function genBarChartQuestion(
       topic: 5,
       semester: options.semester,
       level: options.level,
-      promptText: `Quan sát biểu đồ cột "${cfg.title}". Nhóm nào có số lượng NHIỀU NHẤT?`,
+      promptText: `Quan sát biểu đồ cột "${cfg.title}". ${capitalizeFirst(cfg.groupNoun)} nào có số lượng NHIỀU NHẤT?`,
       highlightKeywords: kw4(options, ['biểu đồ cột', 'NHIỀU NHẤT']),
       visualPayload,
       explainVisualPayload: { ...visualPayload, highlightMode: 'max' },
@@ -397,10 +400,10 @@ function genBarChartQuestion(
 
   if (qKind === 'average') {
     ans = baseAvg;
-    promptText = `Quan sát biểu đồ cột "${cfg.title}". Trung bình mỗi nhóm đạt bao nhiêu ${cfg.unit}?`;
+    promptText = `Quan sát biểu đồ cột "${cfg.title}". Trung bình mỗi ${cfg.groupNoun} đạt bao nhiêu ${cfg.unit}?`;
     steps = [
-      `Tổng số ${cfg.unit} của cả 4 nhóm là: ${values.join(' + ')} = ${sumVal} (${cfg.unit}).`,
-      `Trung bình mỗi nhóm đạt: ${sumVal} : 4 = ${baseAvg} (${cfg.unit}).`,
+      `Tổng số ${cfg.unit} của cả 4 ${cfg.groupNoun} là: ${values.join(' + ')} = ${sumVal} (${cfg.unit}).`,
+      `Trung bình mỗi ${cfg.groupNoun} đạt: ${sumVal} : 4 = ${baseAvg} (${cfg.unit}).`,
     ];
     explainVisualPayload = {
       ...visualPayload,
@@ -409,11 +412,11 @@ function genBarChartQuestion(
     };
   } else if (qKind === 'total') {
     ans = sumVal;
-    promptText = `Quan sát biểu đồ cột "${cfg.title}". Tính TỔNG số ${cfg.unit} của cả 4 nhóm.`;
+    promptText = `Quan sát biểu đồ cột "${cfg.title}". Tính TỔNG số ${cfg.unit} của cả 4 ${cfg.groupNoun}.`;
     steps = [`Cộng số liệu của cả 4 cột: ${values.join(' + ')} = ${sumVal} (${cfg.unit}).`];
   } else {
     ans = diffVal;
-    promptText = `Quan sát biểu đồ cột "${cfg.title}". Nhóm nhiều nhất hơn nhóm ít nhất bao nhiêu ${cfg.unit}?`;
+    promptText = `Quan sát biểu đồ cột "${cfg.title}". ${capitalizeFirst(cfg.groupNoun)} nhiều nhất hơn ${cfg.groupNoun} ít nhất bao nhiêu ${cfg.unit}?`;
     steps = [
       `Số liệu cao nhất là ${maxVal}, thấp nhất là ${minVal}.`,
       `Hiệu số là: ${maxVal} - ${minVal} = ${diffVal} (${cfg.unit}).`,

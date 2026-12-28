@@ -60,7 +60,7 @@ function genBasicArithmetic(rng: Rng, options: GeneratorOptions, asInput: boolea
       correctAnswer: String(ans),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), Math.abs(a - b)], 0, 100),
+        : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), Math.abs(a - b)], 0, semester === 'hk1' ? 10 : 100),
       kidExplanationSteps:
         a >= 10 || b >= 10
           ? [
@@ -91,19 +91,29 @@ function genBasicArithmetic(rng: Rng, options: GeneratorOptions, asInput: boolea
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), ans + 2], 0, 100),
+      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), ans + 2], 0, semester === 'hk1' ? 10 : 100),
     kidExplanationSteps:
-      a >= 10
+      a > 10
         ? [
             `Trừ hàng đơn vị: ${a % 10} - ${b % 10} = ${(a % 10) - (b % 10)}.`,
             `Trừ hàng chục: ${Math.floor(a / 10)} - ${Math.floor(b / 10)} = ${Math.floor(a / 10) - Math.floor(b / 10)}.`,
             `Vậy ${a} - ${b} = ${ans}.`,
           ]
-        : [
-            `Bắt đầu từ số ${a}, đếm lùi ${b} đơn vị.`,
-            `Ta được ${a} - ${b} = ${ans}.`,
-          ],
-    hintText: a >= 10 ? 'Trừ hàng đơn vị trước, sau đó trừ hàng chục.' : `Đếm lùi ${b} bước từ số ${a}.`,
+        : a === 10
+          ? [
+              `Tách 10 thành ${b} và ${ans} (hoặc bắt đầu từ 10, đếm lùi ${b} bước).`,
+              `Vậy 10 - ${b} = ${ans}.`,
+            ]
+          : [
+              `Bắt đầu từ số ${a}, đếm lùi ${b} đơn vị.`,
+              `Ta được ${a} - ${b} = ${ans}.`,
+            ],
+    hintText:
+      a > 10
+        ? 'Trừ hàng đơn vị trước, sau đó trừ hàng chục.'
+        : a === 10
+          ? `Bắt đầu từ 10, đếm lùi ${b} bước (hoặc nhớ hai số gộp lại thành 10).`
+          : `Đếm lùi ${b} bước từ số ${a}.`,
   };
 }
 
@@ -256,14 +266,14 @@ function genChainExpression(rng: Rng, options: GeneratorOptions, asInput: boolea
     topic: 2,
     semester,
     level,
-    promptText: `Tính giá trị biểu thức: ${a} ${op1} ${b} ${op2} ${c} = ?`,
-    highlightKeywords: kw(options, ['Tính giá trị']),
+    promptText: `Tính: ${a} ${op1} ${b} ${op2} ${c} = ?`,
+    highlightKeywords: kw(options, ['Tính']),
     explainVisualPayload: explainVisual,
     answerType: asInput ? 'number_input' : 'multiple_choice',
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), mid], 0, 100),
+      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), mid], 0, semester === 'hk1' ? 10 : 100),
     kidExplanationSteps: [
       `Thực hiện phép tính từ trái sang phải.`,
       `Bước 1: ${a} ${op1} ${b} = ${mid}.`,
@@ -298,11 +308,11 @@ function genMissingNumber(rng: Rng, options: GeneratorOptions, asInput: boolean)
           correctAnswer: String(x),
           options: asInput
             ? undefined
-            : buildNumericOptions(rng, x, [rhs, x + 1, Math.max(0, x - 1)], 0, 100),
+            : buildNumericOptions(rng, x, [rhs, x + 1, Math.max(0, x - 1)], 0, semester === 'hk1' ? 10 : 100),
           kidExplanationSteps: [
-            `Tính vế phải trước: ${b} - ${c} = ${rhs}.`,
+            `Tính bên phải trước: ${b} - ${c} = ${rhs}.`,
             `Khi đó ta có: ${a} + ? = ${rhs}.`,
-            `Suy ra ? = ${rhs} - ${a} = ${x}.`,
+            `Ta tìm được ? = ${rhs} - ${a} = ${x}.`,
           ],
           hintText: `Tính kết quả của ${b} - ${c} trước, rồi tìm số cộng với ${a} để bằng kết quả đó.`,
         };
@@ -327,9 +337,9 @@ function genMissingNumber(rng: Rng, options: GeneratorOptions, asInput: boolean)
         correctAnswer: String(x),
         options: asInput
           ? undefined
-          : buildNumericOptions(rng, x, [x + 1, Math.max(0, x - 1), b], 0, 100),
+          : buildNumericOptions(rng, x, [x + 1, Math.max(0, x - 1), b], 0, semester === 'hk1' ? 10 : 100),
         kidExplanationSteps: [
-          `Muốn tìm số hạng chưa biết, ta lấy tổng trừ đi số hạng đã biết.`,
+          `Gộp dấu ? với ${a} thì được ${b}, nên muốn tìm dấu ? ta lấy ${b} bớt đi ${a}.`,
           `Ta có: ${b} - ${a} = ${x}.`,
           `Kiểm tra lại: ${x} + ${a} = ${b} (đúng).`,
         ],
@@ -354,9 +364,9 @@ function genMissingNumber(rng: Rng, options: GeneratorOptions, asInput: boolean)
         correctAnswer: String(x),
         options: asInput
           ? undefined
-          : buildNumericOptions(rng, x, [x + 1, Math.max(0, x - 1), b], 0, 100),
+          : buildNumericOptions(rng, x, [x + 1, Math.max(0, x - 1), b], 0, semester === 'hk1' ? 10 : 100),
         kidExplanationSteps: [
-          `Muốn tìm số trừ, ta lấy số bị trừ trừ đi hiệu.`,
+          `Từ ${a} bớt đi dấu ? thì còn ${b}, nên phần bớt đi là ${a} trừ ${b}.`,
           `Ta có: ${a} - ${b} = ${x}.`,
           `Kiểm tra lại: ${a} - ${x} = ${b} (đúng).`,
         ],
@@ -380,11 +390,11 @@ function genMissingNumber(rng: Rng, options: GeneratorOptions, asInput: boolean)
     correctAnswer: String(x),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, x, [Math.abs(a - b), x + 1, Math.max(0, x - 1)], 0, 100),
+      : buildNumericOptions(rng, x, [Math.abs(a - b), x + 1, Math.max(0, x - 1)], 0, semester === 'hk1' ? 10 : 100),
     trapTag: 'nham_them_bot',
     kidExplanationSteps: [
-      `Cẩn thận! Dấu ? là số ban đầu (số bị trừ) nên phải LỚN HƠN ${b}.`,
-      `Ta lấy ${b} + ${a} = ${x}.`,
+      `Cẩn thận! Dấu ? là số ban đầu trước khi bớt đi ${a}, nên phải LỚN HƠN ${b}.`,
+      `Ta gộp lại: ${b} + ${a} = ${x}.`,
       `Kiểm tra lại: ${x} - ${a} = ${b} (đúng).`,
     ],
     hintText: `Số nào bớt đi ${a} thì còn ${b}? Hãy cộng ${b} và ${a} lại nhé!`,
@@ -466,12 +476,12 @@ function genInequalityTrap(rng: Rng, options: GeneratorOptions, asInput: boolean
         correctAnswer: String(ans),
         options: asInput
           ? undefined
-          : buildNumericOptions(rng, ans, [diff, diff + 1, Math.max(0, ans - 1)], 0, 20),
+          : buildNumericOptions(rng, ans, [diff, diff + 1, Math.max(0, ans - 1)], 0, semester === 'hk1' ? 10 : 20),
         trapTag: 'bat_dang_thuc',
         kidExplanationSteps: [
-          `Vì ${a} + ? phải BÉ HƠN hẳn ${b}, nên tổng lớn nhất có thể là ${b - 1}.`,
+          `Vì ${a} + ? phải BÉ HƠN hẳn ${b}, nên kết quả lớn nhất có thể là ${b - 1}.`,
           `Ta tìm số sao cho ${a} + ? = ${b - 1}.`,
-          `Suy ra số lớn nhất cần tìm là ${ans} (vì ${a} + ${ans} = ${a + ans} < ${b}).`,
+          `Vậy số lớn nhất cần tìm là ${ans} (vì ${a} + ${ans} = ${a + ans} < ${b}).`,
         ],
         hintText: `Cẩn thận bẫy dấu <: ${a} + ${diff} = ${b} không bé hơn ${b}, nên phải lùi xuống 1 đơn vị!`,
       };

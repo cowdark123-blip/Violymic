@@ -6,6 +6,7 @@ import {
   divFrac,
   formatFrac,
   gcd,
+  lcm,
   mulFrac,
   simplify,
   subFrac,
@@ -129,8 +130,8 @@ export function genSimplifyTrap4(
   const correctStr = formatFrac(base);
 
   const steps = [
-    `Tìm ước chung lớn nhất của ${rawNum} và ${rawDen}: cả hai cùng chia hết cho ${k}.`,
-    `Chia cả tử số và mẫu số cho ${k}: (${rawNum} : ${k}) / (${rawDen} : ${k}) = ${correctStr}.`,
+    `Tìm số tự nhiên lớn nhất mà cả ${rawNum} và ${rawDen} cùng chia hết: cả hai cùng chia hết cho ${k}.`,
+    `Chia cả tử số và mẫu số cho ${k}: tử số ${rawNum} : ${k} = ${base.num}, mẫu số ${rawDen} : ${k} = ${base.den}, ta được ${correctStr}.`,
     `Vì ${base.num} và ${base.den} không cùng chia hết cho số nào lớn hơn 1 nên ${correctStr} đã tối giản.`,
   ];
 
@@ -152,7 +153,7 @@ export function genSimplifyTrap4(
       correctAnswer: correctStr,
       trapTag: 'phan_so_chua_toi_gian',
       kidExplanationSteps: steps,
-      hintText: `Chia cả tử số ${rawNum} và mẫu số ${rawDen} cho cùng một ước chung lớn nhất.`,
+      hintText: `Chia cả tử số ${rawNum} và mẫu số ${rawDen} cho cùng một số tự nhiên lớn nhất mà cả hai cùng chia hết.`,
     };
   }
 
@@ -460,10 +461,23 @@ function genFractionOps(
         a = { num: a.num + 1, den: a.den };
       }
       res = op === '+' ? addFrac(a, b) : subFrac(a, b);
+      const msc = lcm(a.den, b.den);
+      const na = a.num * (msc / a.den);
+      const nb = b.num * (msc / b.den);
+      const rawNum = op === '+' ? na + nb : na - nb;
+      const finalStr = formatFrac(res);
+      const quyDongStep =
+        a.den === msc
+          ? `Chọn mẫu số chung là ${msc}. Giữ nguyên ${a.num}/${a.den} và quy đồng ${b.num}/${b.den} = ${nb}/${msc}.`
+          : b.den === msc
+            ? `Chọn mẫu số chung là ${msc}. Quy đồng ${a.num}/${a.den} = ${na}/${msc} và giữ nguyên ${b.num}/${b.den}.`
+            : `Chọn mẫu số chung là ${msc}. Quy đồng: ${a.num}/${a.den} = ${na}/${msc} và ${b.num}/${b.den} = ${nb}/${msc}.`;
       steps = [
-        `Quy đồng mẫu số hai phân số ${a.num}/${a.den} và ${b.num}/${b.den}.`,
-        `Thực hiện phép ${op === '+' ? 'cộng' : 'trừ'} tử số sau khi quy đồng rồi rút gọn tối giản.`,
-        `Kết quả tối giản là ${formatFrac(res)}.`,
+        quyDongStep,
+        `Thực hiện phép tính: ${na}/${msc} ${op} ${nb}/${msc} = ${rawNum}/${msc}.`,
+        finalStr !== `${rawNum}/${msc}`
+          ? `Rút gọn tối giản ta được: ${finalStr}.`
+          : `Phân số ${finalStr} đã tối giản.`,
       ];
     }
   } else if (op === '×') {
@@ -472,10 +486,15 @@ function genFractionOps(
     a = simplify({ num: randInt(rng, 1, d1 - 1), den: d1 });
     b = simplify({ num: randInt(rng, 1, d2 - 1), den: d2 });
     res = mulFrac(a, b);
+    const rawNum = a.num * b.num;
+    const rawDen = a.den * b.den;
+    const finalStr = formatFrac(res);
     steps = [
       'Muốn nhân hai phân số, ta lấy tử nhân tử, mẫu nhân mẫu.',
-      `${a.num}/${a.den} × ${b.num}/${b.den} = (${a.num} × ${b.num})/(${a.den} × ${b.den}) = ${a.num * b.num}/${a.den * b.den}.`,
-      `Rút gọn tối giản ta được: ${formatFrac(res)}.`,
+      `Tử số mới: ${a.num} × ${b.num} = ${rawNum}; mẫu số mới: ${a.den} × ${b.den} = ${rawDen}. Ta được ${rawNum}/${rawDen}.`,
+      finalStr !== `${rawNum}/${rawDen}`
+        ? `Rút gọn tối giản ta được: ${finalStr}.`
+        : `Phân số ${finalStr} đã tối giản.`,
     ];
   } else {
     const d1 = pick(rng, [2, 3, 4, 5, 6, 8]);
@@ -483,10 +502,15 @@ function genFractionOps(
     a = simplify({ num: randInt(rng, 1, d1 - 1), den: d1 });
     b = simplify({ num: randInt(rng, 1, d2 - 1), den: d2 });
     res = divFrac(a, b);
+    const rawNum = a.num * b.den;
+    const rawDen = a.den * b.num;
+    const finalStr = formatFrac(res);
     steps = [
       'Muốn chia phân số thứ nhất cho phân số thứ hai, ta lấy phân số thứ nhất nhân với phân số thứ hai ĐẢO NGƯỢC.',
-      `${a.num}/${a.den} : ${b.num}/${b.den} = ${a.num}/${a.den} × ${b.den}/${b.num} = ${a.num * b.den}/${a.den * b.num}.`,
-      `Rút gọn tối giản ta được: ${formatFrac(res)}.`,
+      `${a.num}/${a.den} : ${b.num}/${b.den} = ${a.num}/${a.den} × ${b.den}/${b.num} = ${rawNum}/${rawDen}.`,
+      finalStr !== `${rawNum}/${rawDen}`
+        ? `Rút gọn tối giản ta được: ${finalStr}.`
+        : `Phân số ${finalStr} đã tối giản.`,
     ];
   }
 
@@ -633,6 +657,9 @@ export function genFractionRemainingTrap4(
   };
 }
 
+/**
+ * Topic 3 (Grade 4): Phân số (HK2-only per CTGDPT 2018; excluded from all HK1 game/practice/worksheet sets).
+ */
 export function generateTopic3Grade4(
   options: GeneratorOptions,
   rng: Rng,

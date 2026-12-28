@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatViNumber } from '../generators/vietnameseNumbers';
 import type { RectCompositeVisualPayload } from '../types';
 
 interface RectCompositeVisualProps {
@@ -12,7 +13,7 @@ interface RectCompositeVisualProps {
 }
 
 function fmtNum(n: number): string {
-  if (Number.isInteger(n)) return n.toLocaleString('vi-VN');
+  if (Number.isInteger(n)) return formatViNumber(n);
   return (Math.round(n * 100) / 100).toString().replace('.', ',');
 }
 

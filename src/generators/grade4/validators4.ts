@@ -15,6 +15,30 @@ import { normalizeNumericInput } from '../vietnameseNumbers';
 
 const BAD_TOKEN_RE = /\b(NaN|undefined|null)\b/;
 const DIVISIBILITY_PROMPT_RE = /chia\s+hết\s+cho|dấu\s+hiệu\s+chia\s+hết/i;
+const UNINTERPOLATED_TEMPLATE_RE = /\$\{|\}/;
+const DUPLICATE_UNIT_RE =
+  /(?:^|[\s(])(cm²|dm²|m²|mm²|cm|kg|g|yến|tạ|tấn|giờ|phút|giây)\s+\1(?=$|[\s.,!?:;)])/iu;
+const NEGATIVE_STEP_RE = /=\s*-\d+/;
+const RAW_MUL_OPERATOR_RE = /\d\s*\*\s*\d/;
+const NON_FRACTION_DIV_RE = /\)\s*\/\s*\(|\d+\s+\/\s+\d+/;
+
+function scanTextQuality4(label: string, text: string, errors: string[]): void {
+  if (UNINTERPOLATED_TEMPLATE_RE.test(text)) {
+    errors.push(`${label} contains uninterpolated template marker: "${text}"`);
+  }
+  if (DUPLICATE_UNIT_RE.test(text)) {
+    errors.push(`${label} contains adjacent duplicate unit: "${text}"`);
+  }
+  if (NEGATIVE_STEP_RE.test(text)) {
+    errors.push(`${label} contains negative arithmetic step: "${text}"`);
+  }
+  if (RAW_MUL_OPERATOR_RE.test(text)) {
+    errors.push(`${label} uses '*' instead of '×': "${text}"`);
+  }
+  if (NON_FRACTION_DIV_RE.test(text)) {
+    errors.push(`${label} uses non-fraction division '/': "${text}"`);
+  }
+}
 
 function validateVisualPayload4(
   payload: VisualPayload,
@@ -217,8 +241,11 @@ export function validateQuestion4(
   }
   if (!q.promptText || typeof q.promptText !== 'string' || q.promptText.trim().length === 0) {
     errors.push('Empty promptText');
-  } else if (BAD_TOKEN_RE.test(q.promptText)) {
-    errors.push(`promptText contains invalid token: ${q.promptText}`);
+  } else {
+    if (BAD_TOKEN_RE.test(q.promptText)) {
+      errors.push(`promptText contains invalid token: ${q.promptText}`);
+    }
+    scanTextQuality4('promptText', q.promptText, errors);
   }
 
   if (typeof q.correctAnswer !== 'string' || q.correctAnswer.trim().length === 0) {
@@ -229,6 +256,8 @@ export function validateQuestion4(
 
   if (!q.hintText || typeof q.hintText !== 'string' || q.hintText.trim().length === 0 || BAD_TOKEN_RE.test(q.hintText)) {
     errors.push('Invalid or empty hintText');
+  } else {
+    scanTextQuality4('hintText', q.hintText, errors);
   }
 
   if (!Array.isArray(q.kidExplanationSteps) || q.kidExplanationSteps.length === 0) {
@@ -238,6 +267,8 @@ export function validateQuestion4(
       const step = q.kidExplanationSteps[i];
       if (!step || typeof step !== 'string' || step.trim().length === 0 || BAD_TOKEN_RE.test(step)) {
         errors.push(`Invalid explanation step ${i}`);
+      } else {
+        scanTextQuality4(`kidExplanationSteps[${i}]`, step, errors);
       }
     }
   }
@@ -263,6 +294,8 @@ export function validateQuestion4(
       for (const opt of q.options) {
         if (!opt || typeof opt !== 'string' || opt.trim().length === 0 || BAD_TOKEN_RE.test(opt)) {
           errors.push(`Invalid or empty option: "${opt}"`);
+        } else {
+          scanTextQuality4('option', opt, errors);
         }
         if (seen.has(opt)) {
           errors.push(`Duplicate option: "${opt}"`);

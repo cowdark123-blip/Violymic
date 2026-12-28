@@ -26,7 +26,8 @@ function genSumDiffBasicOrPerim(
     const big = small + hieu;
     const halfSum = big + small;
     const perim = halfSum * 2;
-    const askArea = options.level === 'tinh' || options.level === 'quoc_gia';
+    const askArea =
+      options.semester !== 'hk1' && (options.level === 'tinh' || options.level === 'quoc_gia');
     const ans = askArea ? big * small : big;
     const unit = askArea ? 'm²' : 'm';
 
@@ -377,10 +378,7 @@ function genAverageProblem(
     correctAnswer: String(c),
     options: buildNumericOptions4(rng, c, [avg, Math.floor((a + b) / 2) + k, c + k], 1, 999, String),
     kidExplanationSteps: steps,
-    hintText: 'Tính trung bình cộng của 3 số trước: (${a} + ${b} + ${k}) : 2, rồi cộng thêm ${k}.'
-      .replace('${a}', String(a))
-      .replace('${b}', String(b))
-      .replace('${k}', String(k)),
+    hintText: `Tính trung bình cộng của 3 số trước: (${a} + ${b} + ${k}) : 2, rồi cộng thêm ${k}.`,
   };
 }
 
@@ -393,8 +391,9 @@ function genUnitaryMethod(
   const a = randInt(rng, 3, 9);
   const unitVal = randInt(rng, 6, options.level === 'truong' ? 18 : 35);
   const b = a * unitVal;
-  let c = randInt(rng, 4, 12);
-  while (c === a) c = randInt(rng, 4, 12);
+  const maxC = options.semester === 'hk1' ? 9 : 12;
+  let c = randInt(rng, 4, maxC);
+  while (c === a) c = randInt(rng, 4, maxC);
   const ans = c * unitVal;
 
   const promptText = `Có ${a} thùng đựng đều nhau tất cả ${formatViNumber(b)} quyển vở. Hỏi ${c} thùng như thế đựng được bao nhiêu quyển vở?`;

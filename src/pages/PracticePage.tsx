@@ -25,6 +25,7 @@ import {
 import {
   getTopicMeta,
   GRADE_LABELS,
+  isTopicSupportedInSemester,
   LEVEL_LABELS,
   SEMESTER_LABELS,
   TRAP_LABELS,
@@ -39,7 +40,7 @@ import { evaluateAnswer } from '../utils/answerCheck';
 import { calculatePracticeReward } from '../utils/gamification';
 import { playClick, playCorrect, playRoundComplete, playWrong } from '../utils/sound';
 import { speakVietnamese, stopSpeech } from '../utils/tts';
-import { fireGentleConfetti, formatElapsedTime } from './extraPrefs';
+import { fireGentleConfetti, formatAnswerWithUnit, formatElapsedTime } from './extraPrefs';
 
 export interface TargetedPracticeRequest {
   id: number;
@@ -69,6 +70,7 @@ export interface PracticePageProps {
     stars: number;
   }) => void;
   onToggleTts: () => void;
+  onSwitchToHk2?: () => void;
 }
 
 const TOPIC_IDS: TopicId[] = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -171,13 +173,21 @@ function buildTargetedQuestions(
     defaultLevel,
     allowCarryOver10,
     allowDivisibilityRules,
+    requireSimplifiedFraction,
     highlightKeywords,
   } = gradeState.settings;
   const result: Question[] = [];
   const usedPrompts = new Set<string>();
   const targetTraps = new Set<TrapTag>(req.trapTags);
-  const candidateTopics: TopicId[] =
+  const rawTopics: TopicId[] =
     req.topics.length > 0 ? req.topics : [8, 4, 5, 6, 1, 2, 3, 7];
+  const supportedRawTopics = rawTopics.filter((t) =>
+    isTopicSupportedInSemester(activeGrade, t, defaultSemester),
+  );
+  const candidateTopics: TopicId[] =
+    supportedRawTopics.length > 0
+      ? supportedRawTopics
+      : TOPIC_IDS.filter((t) => isTopicSupportedInSemester(activeGrade, t, defaultSemester));
 
   let attempts = 0;
   while (result.length < req.count && attempts < req.count * 12) {
@@ -189,6 +199,7 @@ function buildTargetedQuestions(
       level: defaultLevel,
       allowCarryOver10,
       allowDivisibilityRules,
+      requireSimplifiedFraction,
       highlightKeywords,
     });
     const matchesTrap =
@@ -207,6 +218,7 @@ function buildTargetedQuestions(
       level: defaultLevel,
       allowCarryOver10,
       allowDivisibilityRules,
+      requireSimplifiedFraction,
       highlightKeywords,
     });
     result.push(q);
@@ -224,6 +236,7 @@ export function PracticePage({
   onRecordAttempt,
   onSessionComplete,
   onToggleTts,
+  onSwitchToHk2,
 }: PracticePageProps) {
   const { settings, progress, topicStats } = gradeState;
   const isGrade4 = activeGrade === 4;
@@ -327,6 +340,9 @@ export function PracticePage({
   }, [phase, currentIndex, currentQuestion, settings.ttsEnabled]);
 
   const startTopicSession = (topic: TopicId = selectedTopic, count: number = questionCount) => {
+    if (!isTopicSupportedInSemester(activeGrade, topic, settings.defaultSemester)) {
+      return;
+    }
     playClick();
     const generated = generatePracticeSet({
       grade: activeGrade,
@@ -548,7 +564,7 @@ export function PracticePage({
               <span className="text-base font-bold text-ink">
                 {isCorrect
                   ? 'Chính xác rồi!'
-                  : `Đáp án đúng là ${currentQuestion.correctAnswer}`}
+                  : `Đáp án đúng là ${formatAnswerWithUnit(currentQuestion.correctAnswer, currentQuestion.unit)}`}
               </span>
             </div>
 
@@ -680,6 +696,11 @@ export function PracticePage({
 
   // Setup screen: pick 1 of 8 topics + count + quick toggles
   const selectedMeta = getTopicMeta(activeGrade, selectedTopic);
+  const selectedTopicSupported = isTopicSupportedInSemester(
+    activeGrade,
+    selectedTopic,
+    settings.defaultSemester,
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pb-28 pt-6 md:pb-12">
@@ -744,6 +765,11 @@ export function PracticePage({
           const acc =
             stat.attempted > 0 ? Math.round((stat.correct / stat.attempted) * 100) : null;
           const selected = selectedTopic === id;
+          const supported = isTopicSupportedInSemester(
+            activeGrade,
+            id,
+            settings.defaultSemester,
+          );
           const IconComp = getTopicIcon(meta.iconName);
 
           return (
@@ -758,7 +784,7 @@ export function PracticePage({
               className={`transition-tactile flex flex-col justify-between rounded-card border-2 p-4 text-left shadow-card hover:-translate-y-0.5 ${getAccentClasses(
                 meta.accent,
                 selected,
-              )}`}
+              )} ${!supported ? 'opacity-75' : ''}`}
             >
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
@@ -769,9 +795,16 @@ export function PracticePage({
                   >
                     <IconComp className="h-5 w-5" aria-hidden="true" />
                   </span>
-                  <span className="font-num text-xs font-bold text-ink-muted">
-                    Chuyên đề {id}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-end gap-1.5">
+                    {!supported && (
+                      <span className="rounded-pill border border-honey-strong bg-honey-soft px-2 py-0.5 text-[11px] font-bold text-honey-strong whitespace-nowrap">
+                        Chỉ có ở HK2
+                      </span>
+                    )}
+                    <span className="font-num text-xs font-bold text-ink-muted">
+                      Chuyên đề {id}
+                    </span>
+                  </div>
                 </div>
                 <h2 className="font-display text-base font-bold text-ink">
                   {meta.shortTitle}
@@ -847,14 +880,42 @@ export function PracticePage({
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={() => startTopicSession(selectedTopic, questionCount)}
-              className="transition-tactile inline-flex min-h-[54px] items-center justify-center gap-2 rounded-card border-2 border-mint-strong bg-mint px-6 py-3 text-base font-bold text-on-accent shadow-btn hover:-translate-y-0.5"
-            >
-              <Play className="h-5 w-5 fill-current" aria-hidden="true" />
-              <span>Bắt đầu luyện tập</span>
-            </button>
+            {selectedTopicSupported ? (
+              <button
+                type="button"
+                onClick={() => startTopicSession(selectedTopic, questionCount)}
+                className="transition-tactile inline-flex min-h-[54px] items-center justify-center gap-2 rounded-card border-2 border-mint-strong bg-mint px-6 py-3 text-base font-bold text-on-accent shadow-btn hover:-translate-y-0.5"
+              >
+                <Play className="h-5 w-5 fill-current" aria-hidden="true" />
+                <span>Bắt đầu luyện tập</span>
+              </button>
+            ) : (
+              <div className="flex flex-col items-stretch gap-2 sm:items-end">
+                <span className="text-xs font-bold text-honey-strong">
+                  Chuyên đề này chỉ học từ Học kì 2.
+                </span>
+                {onSwitchToHk2 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      onSwitchToHk2();
+                    }}
+                    className="transition-tactile inline-flex min-h-[54px] items-center justify-center gap-2 rounded-card border-2 border-sky-strong bg-sky px-5 py-3 text-sm sm:text-base font-bold text-on-accent shadow-btn hover:-translate-y-0.5"
+                  >
+                    <span>Chuyển sang Học kì 2 để luyện</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled
+                    className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-card border-2 border-line bg-surface px-6 py-3 text-base font-bold text-ink-muted cursor-not-allowed"
+                  >
+                    <span>Chỉ có ở HK2</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </section>

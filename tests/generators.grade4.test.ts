@@ -680,5 +680,360 @@ describe('Grade 4 Game Sets, Practice, Worksheet, Mistake Snapshots, and Guardra
     mixedSort.items[0].dimension = 'mass';
     mixedSort.items[1].dimension = 'time';
     expect(validateSortingSet4(mixedSort).valid).toBe(false);
+
+    // New Gói D text quality checks in validateQuestion4
+    const makeBaseQ = (overrides: Partial<Question>): Question => ({
+      id: 'q_test_quality',
+      grade: 4,
+      topic: 2,
+      semester: 'hk2',
+      level: 'huyen',
+      promptText: 'Tính: 12 + 8 = ?',
+      highlightKeywords: [],
+      answerType: 'number_input',
+      correctAnswer: '20',
+      kidExplanationSteps: ['12 + 8 = 20.'],
+      hintText: 'Cộng hai số lại.',
+      ...overrides,
+    });
+
+    expect(validateQuestion4(makeBaseQ({ hintText: 'Cộng thêm ${k}.' })).valid).toBe(false);
+    expect(validateQuestion4(makeBaseQ({ promptText: 'Độ dài là 7 cm cm.' })).valid).toBe(false);
+    expect(validateQuestion4(makeBaseQ({ kidExplanationSteps: ['0 - 5 = -5.'] })).valid).toBe(false);
+    expect(validateQuestion4(makeBaseQ({ promptText: 'Tính 3 * 4 = ?' })).valid).toBe(false);
+    expect(
+      validateQuestion4(makeBaseQ({ kidExplanationSteps: ['Ta có (4 : 2) / (6 : 2) = 2/3.'] })).valid,
+    ).toBe(false);
+  });
+});
+
+describe('Grade 4 Curriculum Audit Regression Locks (Gói A, B, C, D)', () => {
+  const MENTAL_POW10 = new Set([10, 100, 1_000, 10_000, 100_000, 1_000_000]);
+
+  function findTwoDigitMulOrDiv(text: string): string | null {
+    // Match `A × B` with Vietnamese space-grouped integers
+    const mulRe = /(\d+(?:\s+\d{3})*)\s*×\s*(\d+(?:\s+\d{3})*)/g;
+    let m: RegExpExecArray | null;
+    while ((m = mulRe.exec(text)) !== null) {
+      const a = Number(normalizeNumericInput(m[1]));
+      const b = Number(normalizeNumericInput(m[2]));
+      if (a >= 10 && b >= 10 && !MENTAL_POW10.has(a) && !MENTAL_POW10.has(b)) {
+        return `${m[1]} × ${m[2]}`;
+      }
+    }
+    // Match division `A : B` (requires space before `:` so "Bước 1: 36" and "1×1: 12" are not matched)
+    const divRe = /(\d+(?:\s+\d{3})*)\s+:\s+(\d+(?:\s+\d{3})*)/g;
+    while ((m = divRe.exec(text)) !== null) {
+      const b = Number(normalizeNumericInput(m[2]));
+      if (b >= 10 && !MENTAL_POW10.has(b)) {
+        return `${m[1]} : ${m[2]}`;
+      }
+    }
+    return null;
+  }
+
+  function hasGeneralFraction(q: Question): boolean {
+    if (q.topic === 3 || q.answerType === 'fraction') return true;
+    if (q.visualPayload?.kind === 'fraction_model' || q.explainVisualPayload?.kind === 'fraction_model') {
+      return true;
+    }
+    // Allow Grade-3 unit time fractions like "1/4 giờ", "1/2 ngày", "1/5 phút" in Topic 5/8
+    const stripped = q.promptText.replace(
+      /(?:^|[^\d])1\/[2345]\s*(?:giờ|ngày|phút)(?=$|\s|[.,!?:;)])/gi,
+      ' ',
+    );
+    return /\b\d+\/\d+\b/.test(stripped);
+  }
+
+  it('Gói A: HK1 has 0 general fractions in T8, Matching, Sorting, Adventure, Treasure, MixedFinal, Practice, Worksheet', () => {
+    let seed = 910_000;
+    for (const level of LEVELS) {
+      for (let i = 0; i < 30; i++) {
+        seed++;
+        const q8 = generateTopicQuestion(8, {
+          grade: 4,
+          semester: 'hk1',
+          level,
+          seed,
+          allowDivisibilityRules: i % 2 === 0,
+        });
+        expect(hasGeneralFraction(q8)).toBe(false);
+      }
+
+      for (let i = 0; i < 15; i++) {
+        seed++;
+        const match = generateMatchingSet({ grade: 4, semester: 'hk1', level, seed });
+        expect(validateMatchingSet4(match).errors).toEqual([]);
+        for (const p of match.pairs) {
+          expect(p.left.subVisual?.kind).not.toBe('fraction_model');
+          expect(p.right.subVisual?.kind).not.toBe('fraction_model');
+          expect(p.left.display).not.toMatch(/\d+\/\d+/);
+          expect(p.right.display).not.toMatch(/\d+\/\d+/);
+        }
+
+        const sort = generateSortingGrid({ grade: 4, semester: 'hk1', level, seed });
+        expect(validateSortingSet4(sort).errors).toEqual([]);
+        for (const item of sort.items) {
+          expect(item.dimension).not.toBe('fraction');
+          expect(item.display).not.toContain('/');
+        }
+      }
+
+      const adv = generateAdventureSet({ grade: 4, semester: 'hk1', level, seed: seed + 1 });
+      const treas = generateTreasureSet({ grade: 4, semester: 'hk1', level, seed: seed + 2 });
+      const mixed = generateMixedFinalSet({ grade: 4, semester: 'hk1', level, seed: seed + 3 });
+      const prac = generatePracticeSet({ grade: 4, semester: 'hk1', level, count: 14, seed: seed + 4 });
+      const ws = generateWorksheet({
+        grade: 4,
+        title: 'Phiếu HK1',
+        studentName: 'Bé Minh',
+        semester: 'hk1',
+        level,
+        topics: [1, 2, 3, 4, 5, 6], // intentionally includes Topic 3 to verify HK1 filter!
+        questionCount: 14,
+        includeAnswerKey: true,
+        includeVisuals: true,
+      });
+
+      for (const q of [...adv, ...treas, ...mixed, ...prac, ...ws]) {
+        expect(hasGeneralFraction(q)).toBe(false);
+      }
+    }
+  });
+
+  it('Gói A: HK1 has 0 two-digit × two-digit or division by two-digit across T2, T4, T6, T7, T8, Matching', () => {
+    const violations: string[] = [];
+    let seed = 920_000;
+
+    for (const topic of [2, 4, 6, 7, 8] as TopicId[]) {
+      for (const level of LEVELS) {
+        for (let i = 0; i < 40; i++) {
+          seed++;
+          const q = generateTopicQuestion(topic, {
+            grade: 4,
+            semester: 'hk1',
+            level,
+            seed,
+            allowDivisibilityRules: false,
+          });
+          const texts = [q.promptText, ...q.kidExplanationSteps];
+          for (const t of texts) {
+            const bad = findTwoDigitMulOrDiv(t);
+            if (bad) {
+              violations.push(`[T${topic}/${level}] ${bad} in "${t}"`);
+            }
+          }
+        }
+      }
+    }
+
+    for (const level of LEVELS) {
+      for (let i = 0; i < 20; i++) {
+        seed++;
+        const match = generateMatchingSet({ grade: 4, semester: 'hk1', level, seed });
+        for (const p of match.pairs) {
+          for (const t of [p.left.display, p.right.display, p.explainText]) {
+            const bad = findTwoDigitMulOrDiv(t);
+            if (bad) {
+              violations.push(`[Matching/${level}] ${bad} in "${t}"`);
+            }
+          }
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('Gói B: createMistakeQuestionFromPair4 has EXACTLY 1 mathematically equivalent option across 200 samples & no visual placeholders', () => {
+    const normalizeComparable = (opt: string): { kind: string; num: number; den: number } | null => {
+      const s = opt.trim();
+      if (/^\d+\/\d+$/.test(s)) {
+        const p = parseFractionInput(s);
+        if (p.ok && p.fraction) {
+          const simp = simplify(p.fraction);
+          return { kind: 'frac', num: simp.num, den: simp.den };
+        }
+      }
+      const massM = s.match(/^(\d+(?:\s+\d{3})*)\s*(kg|g|tấn|tạ|yến)$/i);
+      if (massM) {
+        const mult: Record<string, number> = { tấn: 1_000_000, tạ: 100_000, yến: 10_000, kg: 1_000, g: 1 };
+        return { kind: 'mass', num: Number(normalizeNumericInput(massM[1])) * mult[massM[2].toLowerCase()], den: 1 };
+      }
+      const norm = normalizeNumericInput(s);
+      if (/^\d+$/.test(norm)) {
+        return { kind: 'num', num: Number(norm), den: 1 };
+      }
+      return null;
+    };
+
+    const isEquiv = (a: string, b: string): boolean => {
+      if (a.trim() === b.trim()) return true;
+      const ka = normalizeComparable(a);
+      const kb = normalizeComparable(b);
+      if (!ka || !kb) return false;
+      if (ka.kind === kb.kind || (ka.kind === 'frac' && kb.kind === 'num') || (ka.kind === 'num' && kb.kind === 'frac')) {
+        return compareFrac({ num: ka.num, den: ka.den }, { num: kb.num, den: kb.den }) === 0;
+      }
+      return false;
+    };
+
+    // 1. Direct regression for B9: 5/10 <-> 1/2 with empty/equivalent wrongCardDisplay
+    const halfPair = {
+      pairId: 'p_half',
+      numericValue: 0.5,
+      sortKeyNum: 1,
+      sortKeyDen: 2,
+      left: { id: 'l1', pairId: 'p_half', display: '5/10', numericValue: 0.5, sortKeyNum: 1, sortKeyDen: 2 },
+      right: { id: 'r1', pairId: 'p_half', display: '1/2', numericValue: 0.5, sortKeyNum: 1, sortKeyDen: 2 },
+      explainText: 'Rút gọn 5/10 = 1/2.',
+    };
+    for (let i = 0; i < 40; i++) {
+      const q = createMistakeQuestionFromPair(halfPair, i % 2 === 0 ? '' : '2/4', 'hk2', 'huyen', 4);
+      expect(validateQuestion4(q).errors).toEqual([]);
+      const matching = (q.options ?? []).filter((o) => isEquiv(o, q.correctAnswer));
+      expect(matching).toEqual(['1/2']);
+    }
+
+    // 2. Direct regression for unit equivalence: 2 kg vs 2 000 g
+    const massPair = {
+      pairId: 'p_mass',
+      numericValue: 2000,
+      sortKeyNum: 2000,
+      sortKeyDen: 1,
+      left: { id: 'l2', pairId: 'p_mass', display: '2 kg', numericValue: 2000, sortKeyNum: 2000, sortKeyDen: 1 },
+      right: { id: 'r2', pairId: 'p_mass', display: '2 000 g', numericValue: 2000, sortKeyNum: 2000, sortKeyDen: 1 },
+      explainText: '2 kg = 2 000 g.',
+    };
+    const qMass = createMistakeQuestionFromPair(massPair, '2 kg', 'hk1', 'truong', 4);
+    expect((qMass.options ?? []).filter((o) => isEquiv(o, qMass.correctAnswer))).toEqual(['2 000 g']);
+
+    // 3. 200 samples from real generated matching sets
+    let checked = 0;
+    let seed = 930_000;
+    while (checked < 200) {
+      seed++;
+      const sem = SEMESTERS[seed % 3];
+      const lvl = LEVELS[seed % 4];
+      const set = generateMatchingSet({ grade: 4, semester: sem, level: lvl, seed });
+      for (let i = 0; i < set.pairs.length && checked < 200; i++) {
+        const pair = set.pairs[i];
+        const wrong = i % 3 === 0 ? 'Hình phân số (1)' : set.pairs[(i + 1) % set.pairs.length].right.display;
+        const snap = createMistakeQuestionFromPair(pair, wrong, sem, lvl, 4);
+        checked++;
+        expect(validateQuestion4(snap).errors).toEqual([]);
+        const matching = (snap.options ?? []).filter((o) => isEquiv(o, snap.correctAnswer));
+        expect(matching.length).toBe(1);
+        for (const text of [snap.promptText, ...(snap.options ?? []), ...snap.kidExplanationSteps]) {
+          expect(text).not.toMatch(/Hình\s+(phân số|góc)\s*\(\d+\)/i);
+        }
+      }
+    }
+    expect(checked).toBe(200);
+  });
+
+  it('Gói B: createMistakeQuestionFromSorting4 assigns accurate topic by dimension', () => {
+    const expectedTopicByDim: Record<string, TopicId> = {
+      fraction: 3,
+      mass: 5,
+      time: 5,
+      area: 5,
+      number: 1,
+    };
+    const seen = new Set<string>();
+    for (let seed = 940_000; seed < 940_100; seed++) {
+      const grid = generateSortingGrid({ grade: 4, semester: 'all', level: 'huyen', seed });
+      const dim = grid.items[0].dimension!;
+      seen.add(dim);
+      const sorted = [...grid.items].sort((a, b) =>
+        grid.direction === 'asc' ? compareExactKey(a, b) : compareExactKey(b, a),
+      );
+      const snap = createMistakeQuestionFromSorting(sorted[0], sorted[1], grid.direction, 'all', 'huyen', 4);
+      expect(snap.topic).toBe(expectedTopicByDim[dim]);
+    }
+    expect(seen.size).toBe(5);
+  });
+
+  it('Gói C & D: zero forbidden terms, zero dangling units, enrichment gated at truong, and HK1 + allowDivisibilityRules=false stability', () => {
+    let seed = 950_000;
+
+    // Scan all 8 topics across semesters & levels
+    for (const topic of TOPICS) {
+      for (const semester of SEMESTERS) {
+        for (const level of LEVELS) {
+          for (let i = 0; i < 20; i++) {
+            seed++;
+            const q = generateTopicQuestion(topic, {
+              grade: 4,
+              semester,
+              level,
+              seed,
+              allowDivisibilityRules: true,
+            });
+            const allText = [q.promptText, q.hintText, ...(q.options ?? []), ...q.kidExplanationSteps].join('\n');
+            expect(allText).not.toContain('${');
+            expect(allText).not.toContain('ước chung lớn nhất');
+            expect(allText).not.toContain('Hình thang vuông');
+            expect(q.promptText).not.toMatch(/bằng:\s*(kg|g|phút|giây|giờ|dm²|cm²|m²|mm²)$/i);
+            if (q.trapTag === 'nam_tron_tram_the_ki') {
+              expect(allText).not.toContain('phần trăm');
+            }
+          }
+        }
+      }
+    }
+
+    // Enrichment strictly gated off at level='truong'
+    for (let i = 0; i < 80; i++) {
+      seed++;
+      const q4 = generateTopicQuestion(4, { grade: 4, semester: 'hk2', level: 'truong', seed });
+      if (q4.visualPayload?.kind === 'rect_composite') {
+        expect(['parallelogram', 'rhombus', 'l_shape']).not.toContain(q4.visualPayload.shape);
+      }
+
+      const q7 = generateTopicQuestion(7, {
+        grade: 4,
+        semester: 'all',
+        level: 'truong',
+        seed,
+        allowDivisibilityRules: true,
+      });
+      expect(q7.trapTag).not.toBe('dau_hieu_chia_het');
+      expect(q7.trapTag).not.toBe('trong_cay_hai_dau');
+      expect(q7.promptText).not.toMatch(/đánh số trang|CHỮ SỐ TẬN CÙNG|chữ số tận cùng|vừa gà vừa thỏ|tính tổng của dãy số/i);
+
+      const q8 = generateTopicQuestion(8, {
+        grade: 4,
+        semester: 'all',
+        level: 'truong',
+        seed,
+        allowDivisibilityRules: true,
+      });
+      expect(q8.trapTag).not.toBe('dau_hieu_chia_het');
+      expect(q8.trapTag).not.toBe('trong_cay_hai_dau');
+    }
+
+    // Large sample HK1 + allowDivisibilityRules=false for T7 & T8 never exhausts pool or leaks divisibility
+    for (const level of LEVELS) {
+      for (let i = 0; i < 50; i++) {
+        seed++;
+        const q7 = generateTopicQuestion(7, {
+          grade: 4,
+          semester: 'hk1',
+          level,
+          seed,
+          allowDivisibilityRules: false,
+        });
+        const q8 = generateTopicQuestion(8, {
+          grade: 4,
+          semester: 'hk1',
+          level,
+          seed,
+          allowDivisibilityRules: false,
+        });
+        expect(validateQuestion4(q7, { allowDivisibilityRules: false }).errors).toEqual([]);
+        expect(validateQuestion4(q8, { allowDivisibilityRules: false }).errors).toEqual([]);
+      }
+    }
   });
 });

@@ -139,7 +139,7 @@ function genPredecessorOfExpressionTrap(
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [exprVal, isAfter ? exprVal - 1 : exprVal + 1, ans + 2], 0, 100),
+      : buildNumericOptions(rng, ans, [exprVal, isAfter ? exprVal - 1 : exprVal + 1, ans + 2], 0, semester === 'hk1' ? 10 : 100),
     trapTag: 'lien_truoc_bieu_thuc',
     kidExplanationSteps: [
       `Bước 1: Tính kết quả phép tính trước: ${exprText} = ${exprVal}.`,
@@ -200,13 +200,13 @@ function genStrictInequalityTrap(rng: Rng, options: GeneratorOptions, asInput: b
     topic: 8,
     semester,
     level,
-    promptText: `Số tự nhiên LỚN NHẤT có thể điền vào dấu ? để ${a} + ? < ${b} là số nào?`,
+    promptText: `Số LỚN NHẤT có thể điền vào dấu ? để ${a} + ? < ${b} là số nào?`,
     highlightKeywords: kw(options, ['LỚN NHẤT', '<']),
     answerType: asInput ? 'number_input' : 'multiple_choice',
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [diff, diff + 1, Math.max(0, ans - 1)], 0, 20),
+      : buildNumericOptions(rng, ans, [diff, diff + 1, Math.max(0, ans - 1)], 0, semester === 'hk1' ? 10 : 20),
     trapTag: 'bat_dang_thuc',
     kidExplanationSteps: [
       `Nếu điền ${diff} thì ${a} + ${diff} = ${b} (bằng ${b}, không bé hơn ${b}).`,
@@ -223,14 +223,13 @@ export function generateTopic8Question(
   forceAnswerType?: 'multiple_choice' | 'number_input',
 ): Question {
   const r = rng ?? createRng(options.seed);
-  const { semester } = options;
+  const { semester, level } = options;
   const asInput = forceAnswerType === 'number_input';
 
   const retag = (q: Question): Question => ({ ...q, topic: 8 });
 
   const builders: Array<() => Question> = [
     () => genPredecessorOfExpressionTrap(r, options, asInput),
-    () => retag(genRulerQuestion(r, options, asInput, true)),
     () => retag(genQueueProblem(r, options, asInput)),
     () => retag(genAgeInvarianceProblem(r, options, asInput)),
     () => retag(genMoreFewerStory(r, options, asInput, true)),
@@ -241,7 +240,10 @@ export function generateTopic8Question(
     builders.push(() => genNegationTrap(r, options));
   }
   if (semester !== 'hk1') {
-    builders.push(() => genZeroTensTrap(r, options, asInput));
+    builders.push(() => retag(genRulerQuestion(r, options, asInput, true)));
+    if (level !== 'truong') {
+      builders.push(() => genZeroTensTrap(r, options, asInput));
+    }
   }
 
   return pick(r, builders)();

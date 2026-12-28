@@ -6,7 +6,13 @@ import type {
   Question,
   Semester,
 } from '../types';
-import { buildNumericOptions, buildStringOptions, kw } from './helpers';
+import {
+  buildNumericOptions,
+  buildStringOptions,
+  canUseCarryOver10,
+  isAllowedAdd,
+  kw,
+} from './helpers';
 import { createRng, pick, pickDistinct, randInt, uid, type Rng } from './rng';
 import { sumCubes3D, validateCubes3D } from './validators';
 
@@ -158,7 +164,7 @@ function genTrianglesRays(rng: Rng, options: GeneratorOptions, asInput: boolean)
     correctAnswer: String(total),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, total, [n, n + 1, total - 1, total + 1], 1, 15),
+      : buildNumericOptions(rng, total, [n, n + 1, total - 1, total + 1], 1, semester === 'hk1' ? 10 : 15),
     trapTag: 'dem_thieu_hinh',
     kidExplanationSteps: [
       `Đánh số ${n} tam giác nhỏ từ trái sang phải.`,
@@ -210,7 +216,7 @@ function genSegmentsLine(rng: Rng, options: GeneratorOptions, asInput: boolean):
     correctAnswer: String(total),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, total, [baseSegs, k, total - 1, total + 1], 1, 15),
+      : buildNumericOptions(rng, total, [baseSegs, k, total - 1, total + 1], 1, semester === 'hk1' ? 10 : 15),
     trapTag: 'dem_thieu_hinh',
     kidExplanationSteps: [
       `Trên hình có ${k} điểm tạo thành ${baseSegs} đoạn thẳng nhỏ liền nhau.`,
@@ -234,20 +240,20 @@ function genGridSquares(rng: Rng, options: GeneratorOptions, asInput: boolean): 
   const [rows, cols] = pick(rng, dims);
 
   const subShapes: Array<{ label: string; indices: number[] }> = [];
-  // 1x1 squares
+  // Single-cell squares
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       subShapes.push({
-        label: `Ô vuông 1×1 (${r + 1},${c + 1})`,
+        label: `Ô vuông nhỏ (${r + 1},${c + 1})`,
         indices: [r * cols + c],
       });
     }
   }
-  // 2x2 squares
+  // 4-cell squares
   for (let r = 0; r < rows - 1; r++) {
     for (let c = 0; c < cols - 1; c++) {
       subShapes.push({
-        label: `Hình vuông 2×2 (${r + 1},${c + 1})`,
+        label: `Hình vuông ghép 4 ô (${r + 1},${c + 1})`,
         indices: [
           r * cols + c,
           r * cols + c + 1,
@@ -286,11 +292,11 @@ function genGridSquares(rng: Rng, options: GeneratorOptions, asInput: boolean): 
     correctAnswer: String(total),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, total, [smallCount, total + 1, total - 1, smallCount + 2], 1, 20),
+      : buildNumericOptions(rng, total, [smallCount, total + 1, total - 1, smallCount + 2], 1, semester === 'hk1' ? 10 : 20),
     trapTag: 'dem_thieu_hinh',
     kidExplanationSteps: [
-      `Đếm các hình vuông nhỏ (1×1): có ${smallCount} hình vuông.`,
-      `Đếm các hình vuông lớn ghép từ 4 ô (2×2): có ${bigCount} hình vuông.`,
+      `Đếm các hình vuông nhỏ (1 ô đơn): có ${smallCount} hình vuông.`,
+      `Đếm các hình vuông lớn ghép từ 4 ô: có ${bigCount} hình vuông.`,
       `Tổng số hình vuông là: ${smallCount} + ${bigCount} = ${total} hình.`,
     ],
     hintText: `Ngoài ${smallCount} ô vuông nhỏ, hãy tìm thêm các hình vuông to ghép từ 4 ô nhé!`,
@@ -320,10 +326,9 @@ function genGridRectangles(rng: Rng, options: GeneratorOptions, asInput: boolean
               indices.push(r * cols + c);
             }
           }
-          const h = r2 - r1 + 1;
-          const w = c2 - c1 + 1;
+          const cells = (r2 - r1 + 1) * (c2 - c1 + 1);
           subShapes.push({
-            label: `Hình ${h}×${w}`,
+            label: cells === 1 ? 'Hình đơn 1 ô' : `Hình ghép ${cells} ô`,
             indices,
           });
         }
@@ -333,8 +338,19 @@ function genGridRectangles(rng: Rng, options: GeneratorOptions, asInput: boolean
 
   const total = subShapes.length;
   const singleCount = rows * cols;
-  const rowPairs = ((rows * (rows + 1)) / 2);
-  const colPairs = ((cols * (cols + 1)) / 2);
+  const rectSteps =
+    rows === 2 && cols === 2
+      ? [
+          `Đếm hình đơn (1 ô): có 4 hình (hình vuông cũng là hình chữ nhật đặc biệt).`,
+          `Đếm hình ghép 2 ô: có 2 hình ngang và 2 hình dọc, tức là 4 hình.`,
+          `Đếm hình lớn ghép cả 4 ô: có 1 hình. Tổng cộng: 4 + 4 + 1 = 9 hình chữ nhật.`,
+        ]
+      : [
+          `Đếm hình đơn (1 ô): có 6 hình (nhớ hình vuông cũng là hình chữ nhật đặc biệt).`,
+          `Đếm hình ghép 2 ô: có 4 hình theo chiều dài và 3 hình theo chiều còn lại.`,
+          `Đếm thêm hình ghép 3 ô (2 hình), ghép 4 ô (2 hình) và hình lớn nhất ghép cả 6 ô (1 hình).`,
+          `Cộng tất cả các nhóm lại: 6 + 4 + 3 + 2 + 2 + 1 = ${total} hình chữ nhật.`,
+        ];
 
   return {
     id: uid('t4_grect', rng),
@@ -360,13 +376,9 @@ function genGridRectangles(rng: Rng, options: GeneratorOptions, asInput: boolean
     correctAnswer: String(total),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, total, [singleCount, total - 1, total - 2, total + 2], 1, 25),
+      : buildNumericOptions(rng, total, [singleCount, total - 1, total - 2, total + 2], 1, semester === 'hk1' ? 10 : 25),
     trapTag: 'dem_thieu_hinh',
-    kidExplanationSteps: [
-      `Đếm lần lượt hình đơn (1 ô), hình ghép ngang, hình ghép dọc và hình ghép lớn (nhớ hình vuông cũng là hình chữ nhật đặc biệt).`,
-      `Lưới ${rows}×${cols} có ${rowPairs} cách chọn chiều cao và ${colPairs} cách chọn chiều rộng.`,
-      `Đếm đủ tất cả ta được ${total} hình chữ nhật.`,
-    ],
+    kidExplanationSteps: rectSteps,
     hintText: `Đếm hết các hình đơn trước, sau đó đếm hình ghép 2 ô, 3 ô, 4 ô và cả hình lớn nhất.`,
   };
 }
@@ -376,10 +388,29 @@ function genGridRectangles(rng: Rng, options: GeneratorOptions, asInput: boolean
  * all isometric visibility invariants (monotone rows/cols, strict diagonal step > front,
  * zero hidden cells, zero ambiguous 0-behind-wall).
  */
+function hasAllowedLayerSums(grid: number[][], allowCarryOver10: boolean): boolean {
+  const maxH = Math.max(...grid.flat());
+  let acc = 0;
+  for (let layer = 1; layer <= maxH; layer++) {
+    let cnt = 0;
+    for (const row of grid) {
+      for (const h of row) {
+        if (h >= layer) cnt++;
+      }
+    }
+    if (acc > 0 && !isAllowedAdd(acc, cnt, allowCarryOver10)) {
+      return false;
+    }
+    acc += cnt;
+  }
+  return true;
+}
+
 export function generateValidCubes3DHeights(
   rng: Rng,
   level: Level,
   semester: Semester,
+  allowCarryOver10 = false,
 ): number[][] {
   const use3x3 = semester !== 'hk1' && (level === 'tinh' || level === 'quoc_gia') && rng() < 0.65;
   const rows = use3x3 ? 3 : 2;
@@ -415,12 +446,17 @@ export function generateValidCubes3DHeights(
 
     if (grid[0][0] === -1) continue;
     const total = sumCubes3D(grid);
-    if (total >= 3 && total <= maxTotal && validateCubes3D(grid).length === 0) {
+    if (
+      total >= 3 &&
+      total <= maxTotal &&
+      validateCubes3D(grid).length === 0 &&
+      hasAllowedLayerSums(grid, allowCarryOver10)
+    ) {
       return grid;
     }
   }
 
-  // Guaranteed valid fallback
+  // Guaranteed valid no-carry fallback (6 + 3 + 1 = 10; 4 + 1 = 5)
   if (use3x3) {
     return [
       [3, 2, 1],
@@ -436,7 +472,7 @@ export function generateValidCubes3DHeights(
 
 export function genCubes3D(rng: Rng, options: GeneratorOptions, asInput: boolean): Question {
   const { semester, level } = options;
-  const heights = generateValidCubes3DHeights(rng, level, semester);
+  const heights = generateValidCubes3DHeights(rng, level, semester, canUseCarryOver10(options));
   const total = sumCubes3D(heights);
 
   // Count by horizontal layers (tầng 1 dưới cùng, tầng 2, tầng 3...)
@@ -477,7 +513,7 @@ export function genCubes3D(rng: Rng, options: GeneratorOptions, asInput: boolean
           total,
           [visibleTopColumns, total - 1, total + 1, total - 2],
           2,
-          25,
+          semester === 'hk1' ? 10 : 25,
         ),
     trapTag: 'dem_khoi_3d',
     kidExplanationSteps: [

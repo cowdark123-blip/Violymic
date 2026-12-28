@@ -1,4 +1,19 @@
 import confetti from 'canvas-confetti';
+import { formatViNumber } from '../generators/vietnameseNumbers';
+
+export function formatAnswerWithUnit(value: string, unit?: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  const formatted = /^\d{4,}$/.test(trimmed)
+    ? formatViNumber(Number(trimmed))
+    : trimmed;
+  const cleanUnit = unit?.trim();
+  if (!cleanUnit) return formatted;
+  if (formatted.toLowerCase().endsWith(cleanUnit.toLowerCase())) {
+    return formatted;
+  }
+  return `${formatted} ${cleanUnit}`;
+}
 
 export function formatElapsedTime(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));

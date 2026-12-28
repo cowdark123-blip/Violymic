@@ -55,6 +55,7 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
   level,
   mode,
   requireSimplifiedFraction = true,
+  highlightKeywords,
   ttsEnabled = true,
   mascotId = 'tho_bong',
   onComplete,
@@ -77,6 +78,7 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
   const mistakesRef = useRef<Array<{ question: Question; wrongAnswer: string }>>([]);
   const startTimeRef = useRef<number>(Date.now());
   const completedRef = useRef<boolean>(false);
+  const advanceTimeoutRef = useRef<number | null>(null);
 
   const questionPoints = useMemo(
     () => buildQuestionPoints(questions.length),
@@ -99,13 +101,22 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
     completedRef.current = false;
 
     return () => {
+      if (advanceTimeoutRef.current !== null) {
+        window.clearTimeout(advanceTimeoutRef.current);
+        advanceTimeoutRef.current = null;
+      }
       stopSpeech();
     };
   }, [questions]);
 
   const currentQuestion = questions[currentIndex];
   const isExam = mode === 'exam';
-  const allowKeywords = isExam ? level === 'truong' || level === 'huyen' : true;
+  const allowKeywords =
+    highlightKeywords !== undefined
+      ? highlightKeywords
+      : isExam
+        ? level === 'truong' || level === 'huyen'
+        : true;
 
   const finishRound = (finalScore: number, finalCorrect: number) => {
     if (completedRef.current) return;
@@ -188,7 +199,11 @@ export const AdventureClimbGame: React.FC<AdventureClimbGameProps> = ({
     }
 
     if (isExam) {
-      window.setTimeout(() => {
+      if (advanceTimeoutRef.current !== null) {
+        window.clearTimeout(advanceTimeoutRef.current);
+      }
+      advanceTimeoutRef.current = window.setTimeout(() => {
+        advanceTimeoutRef.current = null;
         advanceToNext(nextScore, nextCorrect);
       }, 240);
     } else if (!correct) {

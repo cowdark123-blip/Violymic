@@ -56,7 +56,7 @@ function genCounting(rng: Rng, options: GeneratorOptions, asInput: boolean): Que
       correctAnswer: String(total),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, total, [total - 1, total + 1, total + 2], 1, 20),
+        : buildNumericOptions(rng, total, [total - 1, total + 1, total + 2], 1, semester === 'hk1' ? 10 : 20),
       kidExplanationSteps: steps,
       hintText: `Bé hãy chỉ tay đếm chậm từng ${item.label} một nhé!`,
     };
@@ -98,10 +98,9 @@ function genCounting(rng: Rng, options: GeneratorOptions, asInput: boolean): Que
 function genTensOnes(rng: Rng, options: GeneratorOptions, asInput: boolean): Question {
   const { semester, level } = options;
   const maxN = maxRangeFor(semester, level);
-  const maxTens = Math.min(9, Math.floor(maxN / 10));
-  const tens = randInt(rng, 1, Math.max(1, maxTens));
-  const ones = randInt(rng, 0, 9);
-  const n = tens * 10 + ones;
+  const n = randInt(rng, 10, Math.max(10, Math.min(99, maxN)));
+  const tens = Math.floor(n / 10);
+  const ones = n % 10;
   const askForm = randInt(rng, 0, 1);
 
   if (askForm === 0) {
@@ -171,6 +170,7 @@ function genReadWriteVietnamese(rng: Rng, options: GeneratorOptions, asInput: bo
   if (askWrite) {
     const tens = Math.floor(n / 10);
     const ones = n % 10;
+    const maxOpt = semester === 'hk1' ? 10 : 100;
     const swapped = n >= 10 && n < 100 ? ones * 10 + tens : n + 2;
     return {
       id: uid('t1_write', rng),
@@ -183,33 +183,38 @@ function genReadWriteVietnamese(rng: Rng, options: GeneratorOptions, asInput: bo
       correctAnswer: String(n),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, n, [swapped, n + 1, Math.max(0, n - 1), n + 10], 0, 100),
+        : buildNumericOptions(rng, n, [swapped, n + 1, Math.max(0, n - 1), n + 10], 0, maxOpt),
       kidExplanationSteps: [
         `Đọc kĩ từng phần: "${word}".`,
-        n >= 10 && n < 100
+        n >= 10 && n < 100 && semester !== 'hk1'
           ? `Gồm ${tens} chục và ${ones} đơn vị nên viết là ${n}.`
           : `Số "${word}" viết là ${n}.`,
       ],
-      hintText: `Hãy tách thành phần chục và phần đơn vị rồi viết số nhé.`,
+      hintText:
+        n >= 10 && semester !== 'hk1'
+          ? `Hãy tách thành phần chục và phần đơn vị rồi viết số nhé.`
+          : `Đọc kĩ tên số rồi chọn đúng chữ số tương ứng nhé.`,
     };
   }
 
   // Ask how to read the number (multiple choice)
+  const maxOpt = semester === 'hk1' ? 10 : 100;
   const distractorNums = new Set<number>();
-  if (n >= 10 && n < 100) {
+  if (semester !== 'hk1' && n >= 10 && n < 100) {
     const swapped = (n % 10) * 10 + Math.floor(n / 10);
-    if (swapped !== n && swapped <= 100) distractorNums.add(swapped);
+    if (swapped !== n && swapped <= maxOpt) distractorNums.add(swapped);
   }
-  for (const delta of [1, -1, 10, -10, 2, -2]) {
+  const deltas = semester === 'hk1' ? [1, -1, 2, -2, 3, -3] : [1, -1, 10, -10, 2, -2];
+  for (const delta of deltas) {
     const c = n + delta;
-    if (c >= 0 && c <= 100 && c !== n) distractorNums.add(c);
+    if (c >= 0 && c <= maxOpt && c !== n) distractorNums.add(c);
   }
   const wrongWords: string[] = [];
   // Add common Vietnamese spelling traps for 21/24/25/15
-  if (n >= 21 && n < 100 && n % 10 === 1) {
+  if (semester !== 'hk1' && n >= 21 && n < 100 && n % 10 === 1) {
     wrongWords.push(capitalizeFirst(`${numberToVietnamese(Math.floor(n / 10) * 10)} một`));
   }
-  if (n >= 21 && n < 100 && n % 10 === 5) {
+  if (semester !== 'hk1' && n >= 21 && n < 100 && n % 10 === 5) {
     wrongWords.push(capitalizeFirst(`${numberToVietnamese(Math.floor(n / 10) * 10)} năm`));
   }
   for (const dn of distractorNums) {
@@ -229,15 +234,22 @@ function genReadWriteVietnamese(rng: Rng, options: GeneratorOptions, asInput: bo
     options: buildStringOptions(rng, correctWord, wrongWords, 4),
     kidExplanationSteps: [
       `Số ${n} đọc chuẩn tiếng Việt là "${correctWord}".`,
-      n >= 21 && n % 10 === 1
-        ? `Lưu ý: từ 21 trở lên, chữ số 1 ở hàng đơn vị đọc là "mốt".`
-        : n >= 15 && n % 10 === 5
-          ? `Lưu ý: chữ số 5 ở hàng đơn vị đứng sau hàng chục đọc là "lăm".`
-          : n >= 24 && n % 10 === 4
-            ? `Lưu ý: từ 24 trở lên, chữ số 4 ở hàng đơn vị thường đọc là "tư".`
-            : `Bé đọc chậm từng hàng chục rồi đến hàng đơn vị nhé.`,
+      semester === 'hk1' || n < 10
+        ? `Bé nhẩm đếm từ 0 đến 10 để nhớ đúng cách đọc của số ${n} nhé.`
+        : n === 10
+          ? `Số 10 đọc là "Mười".`
+          : n >= 21 && n % 10 === 1
+            ? `Lưu ý: từ 21 trở lên, chữ số 1 ở hàng đơn vị đọc là "mốt".`
+            : n >= 15 && n % 10 === 5
+              ? `Lưu ý: chữ số 5 ở hàng đơn vị đứng sau hàng chục đọc là "lăm".`
+              : n >= 24 && n % 10 === 4
+                ? `Lưu ý: từ 24 trở lên, chữ số 4 ở hàng đơn vị thường đọc là "tư".`
+                : `Bé đọc chậm từng hàng chục rồi đến hàng đơn vị nhé.`,
     ],
-    hintText: `Chú ý cách đọc đặc biệt của số 1 ("mốt"), số 4 ("tư") và số 5 ("lăm") ở hàng đơn vị.`,
+    hintText:
+      semester === 'hk1'
+        ? `Bé nhẩm đếm từ 0 đến 10 để nhớ cách đọc đúng nhé.`
+        : `Chú ý cách đọc đặc biệt của số 1 ("mốt"), số 4 ("tư") và số 5 ("lăm") ở hàng đơn vị.`,
   };
 }
 
@@ -333,7 +345,7 @@ function genPredecessorSuccessor(rng: Rng, options: GeneratorOptions, asInput: b
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [opposite, target, ans + 2], 0, 100),
+      : buildNumericOptions(rng, ans, [opposite, target, ans + 2], 0, semester === 'hk1' ? 10 : 100),
     kidExplanationSteps: [
       isAfter
         ? `Số liền sau của một số thì lớn hơn số đó 1 đơn vị.`
@@ -380,14 +392,14 @@ function genBetweenVsFromTo(rng: Rng, options: GeneratorOptions, asInput: boolea
     semester,
     level,
     promptText: isBetween
-      ? `Có bao nhiêu số tự nhiên nằm ở giữa số ${a} và số ${b}?`
-      : `Từ số ${a} đến số ${b} có tất cả bao nhiêu số tự nhiên?`,
+      ? `Có bao nhiêu số nằm ở giữa số ${a} và số ${b}?`
+      : `Từ số ${a} đến số ${b} có tất cả bao nhiêu số?`,
     highlightKeywords: kw(options, isBetween ? ['ở giữa'] : ['Từ', 'đến', 'tất cả']),
     answerType: asInput ? 'number_input' : 'multiple_choice',
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [b - a, trapDistractor, ans + 2], 1, 20),
+      : buildNumericOptions(rng, ans, [b - a, trapDistractor, ans + 2], 1, semester === 'hk1' ? 10 : 20),
     trapTag: 'o_giua_vs_tu_den',
     kidExplanationSteps: [
       isBetween

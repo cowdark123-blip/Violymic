@@ -8,6 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { TRAP_LABELS, type ExplanationModalProps } from '../contracts';
+import { formatAnswerWithUnit } from '../pages/extraPrefs';
 import { playClick } from '../utils/sound';
 import { speakVietnamese, stopSpeech } from '../utils/tts';
 import { VisualRenderer } from '../visuals/VisualRenderer';
@@ -45,7 +46,10 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
   const effectiveGrade = question.grade ?? grade ?? 1;
   const isGrade4 = effectiveGrade === 4;
   const explainVisual = question.explainVisualPayload ?? question.visualPayload;
-  const unitSuffix = question.unit ? ` ${question.unit}` : '';
+  const formattedCorrect = formatAnswerWithUnit(question.correctAnswer, question.unit);
+  const formattedUser = userAnswer
+    ? formatAnswerWithUnit(userAnswer, question.unit)
+    : '(Chưa chọn)';
   const trapLabel = question.trapTag ? TRAP_LABELS[question.trapTag] : null;
 
   const headingTitle = isCorrect
@@ -68,7 +72,7 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
     playClick();
     const parts: string[] = [
       isCorrect ? `${headingTitle} Đáp án đúng rồi.` : `${headingTitle}.`,
-      `Đáp án đúng là ${question.correctAnswer}${unitSuffix}.`,
+      `Đáp án đúng là ${formattedCorrect}.`,
     ];
     if (trapLabel) {
       parts.push(`Lưu ý bẫy đề thi: ${trapLabel}.`);
@@ -178,16 +182,14 @@ export const ExplanationModal: React.FC<ExplanationModalProps> = ({
                 {isGrade4 ? 'Câu trả lời:' : 'Bé chọn:'}
               </span>
               <span className="font-num text-lg font-bold">
-                {userAnswer || '(Chưa chọn)'}
-                {userAnswer ? unitSuffix : ''}
+                {formattedUser}
               </span>
             </div>
 
             <div className="inline-flex items-center gap-2 rounded-pill border-2 border-mint bg-mint-soft px-4 py-2 text-mint-strong">
               <span className="text-sm font-semibold">Đáp án đúng:</span>
               <span className="font-num text-lg font-bold">
-                {question.correctAnswer}
-                {unitSuffix}
+                {formattedCorrect}
               </span>
             </div>
           </div>

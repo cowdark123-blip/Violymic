@@ -197,8 +197,9 @@ function genFindX(
   let x = 0;
   let steps: string[] = [];
 
+  const isHk1 = options.semester === 'hk1';
   if (kind === 'mul') {
-    const a = randInt(rng, 4, options.level === 'truong' ? 12 : 35);
+    const a = randInt(rng, 4, isHk1 ? 9 : options.level === 'truong' ? 12 : 35);
     x = randInt(rng, 6, options.level === 'truong' ? 40 : 120);
     const b = a * x;
     eq = `${a} × x = ${formatViNumber(b)}`;
@@ -207,7 +208,7 @@ function genFindX(
       `x = ${formatViNumber(b)} : ${a} = ${formatViNumber(x)}.`,
     ];
   } else if (kind === 'div') {
-    const a = randInt(rng, 3, options.level === 'truong' ? 9 : 25);
+    const a = randInt(rng, 3, isHk1 || options.level === 'truong' ? 9 : 25);
     const b = randInt(rng, 12, options.level === 'truong' ? 60 : 150);
     x = a * b;
     eq = `x : ${a} = ${formatViNumber(b)}`;
@@ -277,10 +278,13 @@ function genFastCalc(
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
+  const isHk1 = options.semester === 'hk1';
   const styles =
     options.level === 'truong'
       ? (['mul25_4', 'dist_add'] as const)
-      : (['mul25_4', 'mul125_8', 'dist_add', 'mul99', 'mul101'] as const);
+      : isHk1
+        ? (['mul25_4', 'mul125_8', 'dist_add'] as const)
+        : (['mul25_4', 'mul125_8', 'dist_add', 'mul99', 'mul101'] as const);
   const style = pick(rng, styles);
 
   let expr = '';
@@ -288,7 +292,7 @@ function genFastCalc(
   let steps: string[] = [];
 
   if (style === 'mul25_4') {
-    const k = randInt(rng, 3, 49);
+    const k = randInt(rng, 3, isHk1 ? 9 : 49);
     ans = k * 100;
     expr = `25 × ${k} × 4`;
     steps = [
@@ -296,7 +300,7 @@ function genFastCalc(
       `25 × ${k} × 4 = (25 × 4) × ${k} = 100 × ${k} = ${formatViNumber(ans)}.`,
     ];
   } else if (style === 'mul125_8') {
-    const k = randInt(rng, 3, 29);
+    const k = randInt(rng, 3, isHk1 ? 9 : 29);
     ans = k * 1_000;
     expr = `125 × ${k} × 8`;
     steps = [
@@ -305,7 +309,7 @@ function genFastCalc(
     ];
   } else if (style === 'dist_add') {
     const a = randInt(rng, 12, 95);
-    const target = options.level === 'truong' ? 10 : 100;
+    const target = isHk1 || options.level === 'truong' ? 10 : 100;
     const b = randInt(rng, 2, target - 2);
     const c = target - b;
     ans = a * target;
@@ -372,11 +376,12 @@ export function genDivisionRemainderTrap4(
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
+  const isHk1 = options.semester === 'hk1';
   const askLargestDividend = rng() < 0.6;
   const useInput = shouldUseInput4(rng, forceAnswerType, 0.5);
 
   if (askLargestDividend) {
-    const b = randInt(rng, 5, options.level === 'truong' ? 9 : 18);
+    const b = randInt(rng, 5, isHk1 || options.level === 'truong' ? 9 : 18);
     const q = randInt(rng, 12, options.level === 'truong' ? 35 : 85);
     const maxR = b - 1;
     const ans = b * q + maxR;
@@ -423,7 +428,7 @@ export function genDivisionRemainderTrap4(
   }
 
   // Standard find remainder of a : b
-  const b = randInt(rng, 4, options.level === 'truong' ? 9 : 25);
+  const b = randInt(rng, 4, isHk1 || options.level === 'truong' ? 9 : 25);
   const q = randInt(rng, 11, 65);
   const r = randInt(rng, 1, b - 1);
   const a = b * q + r;
@@ -472,17 +477,18 @@ export function genRemainderRoundUpTrap4(
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
+  const isHk1 = options.semester === 'hk1';
   const scenarios = [
     {
-      capRange: [16, 45] as [number, number],
-      qRange: [3, 9] as [number, number],
+      capRange: (isHk1 ? [6, 9] : [16, 45]) as [number, number],
+      qRange: (isHk1 ? [7, 25] : [3, 9]) as [number, number],
       unit: 'xe',
       makePrompt: (n: number, cap: number) =>
         `Trường tổ chức cho ${n} học sinh đi tham quan. Mỗi xe ô tô chở được tối đa ${cap} học sinh. Hỏi cần ÍT NHẤT bao nhiêu xe để chở hết tất cả học sinh?`,
       explainItem: 'học sinh',
     },
     {
-      capRange: [6, 12] as [number, number],
+      capRange: (isHk1 ? [4, 9] : [6, 12]) as [number, number],
       qRange: [8, 25] as [number, number],
       unit: 'hộp',
       makePrompt: (n: number, cap: number) =>

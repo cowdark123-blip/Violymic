@@ -59,7 +59,7 @@ export function isAllowedSub(a: number, b: number, allowCarryOver10: boolean): b
 }
 
 export function canUseCarryOver10(options: GeneratorOptions): boolean {
-  return options.level === 'quoc_gia' && options.allowCarryOver10 === true;
+  return options.semester !== 'hk1' && options.level === 'quoc_gia' && options.allowCarryOver10 === true;
 }
 
 export function maxRangeFor(semester: Semester, level: Level): number {
@@ -189,7 +189,8 @@ export function buildNumericOptions(
   }
 
   let probe = minVal;
-  while (set.size < 4 && probe <= maxVal + 20) {
+  const probeLimit = maxVal - minVal + 1 >= 4 ? maxVal : maxVal + 20;
+  while (set.size < 4 && probe <= probeLimit) {
     if (probe >= minVal && !set.has(probe)) {
       set.add(probe);
     }

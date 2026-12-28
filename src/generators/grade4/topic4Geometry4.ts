@@ -245,7 +245,7 @@ function genParallelPerp(rng: Rng, options: GeneratorOptions): Question {
         [['A', 'D'], ['A', 'B']],
         [['A', 'D'], ['D', 'C']],
       ],
-      caption: 'Hình thang vuông ABCD',
+      caption: 'Hình tứ giác ABCD',
     };
 
     const askParallel = rng() < 0.5;
@@ -264,7 +264,7 @@ function genParallelPerp(rng: Rng, options: GeneratorOptions): Question {
         options: buildStringOptions4(rng, 'Cạnh DC', ['Cạnh AD', 'Cạnh BC', 'Cạnh AC']),
         kidExplanationSteps: [
           'Hai đường thẳng song song thì không bao giờ cắt nhau dù kéo dài về hai phía.',
-          'Trong hình thang vuông ABCD, cạnh AB và cạnh DC đều vuông góc với AD nên AB song song với DC.',
+          'Trong hình tứ giác ABCD, cạnh AB và cạnh DC đều vuông góc với AD nên AB song song với DC.',
         ],
         hintText: 'Tìm cạnh nằm ngang cùng hướng với AB và không cắt AB.',
       };
@@ -347,7 +347,8 @@ export function genPerimeterHalfTrap4(
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
-  const width = randInt(rng, 5, 18);
+  const isHk1 = options.semester === 'hk1';
+  const width = randInt(rng, 5, isHk1 ? 9 : 18);
   const length = width + randInt(rng, 3, 14);
   const perimeter = 2 * (length + width);
   const halfPerimeter = length + width;
@@ -423,8 +424,9 @@ function genShapesArea(
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
+  const isHk1 = options.semester === 'hk1';
   const shapes =
-    options.semester === 'hk1'
+    isHk1 || options.level === 'truong'
       ? (['square', 'rect_unit_trap', 'perim_half'] as const)
       : (['parallelogram', 'rhombus', 'l_shape', 'rect_unit_trap', 'perim_half'] as const);
   const shape = pick(rng, shapes);
@@ -436,7 +438,7 @@ function genShapesArea(
   const useInput = shouldUseInput4(rng, forceAnswerType, 0.55);
 
   if (shape === 'square') {
-    const a = randInt(rng, 6, 25);
+    const a = randInt(rng, 4, isHk1 ? 9 : 25);
     const askArea = rng() < 0.6;
     const ans = askArea ? a * a : a * 4;
     const unit = askArea ? 'cm²' : 'cm';
@@ -492,7 +494,7 @@ function genShapesArea(
 
   if (shape === 'rect_unit_trap') {
     const lenM = randInt(rng, 2, 7);
-    const widthDm = randInt(rng, 4, 15);
+    const widthDm = randInt(rng, 4, isHk1 ? 9 : 15);
     const lenDm = lenM * 10;
     const areaDm2 = lenDm * widthDm;
     const promptText = `Một tấm bảng hình chữ nhật có chiều dài ${lenM} m và chiều rộng ${widthDm} dm. Tính diện tích tấm bảng theo đơn vị dm².`;

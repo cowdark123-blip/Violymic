@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Lightbulb, Volume2, XCircle } from 'lucide-react';
 import { getTopicMeta, type QuestionCardProps } from '../contracts';
+import { formatAnswerWithUnit } from '../pages/extraPrefs';
 import { evaluateAnswer } from '../utils/answerCheck';
 import { playClick } from '../utils/sound';
 import { speakVietnamese } from '../utils/tts';
@@ -134,7 +135,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
 
   const handleNumberPadSubmit = () => {
     if (submitted) return;
-    const raw = selectedAnswer.trim();
+    const raw = selectedAnswer.trim().replace(/\/$/, '');
     if (!raw) return;
 
     if (question.answerType === 'fraction') {
@@ -149,6 +150,9 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
       }
     }
 
+    if (raw !== selectedAnswer) {
+      onAnswerChange(raw);
+    }
     setNudgeMessage(null);
     onSubmit(raw);
   };
@@ -329,16 +333,16 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                   <>
                     <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span>
-                      Chính xác! Đáp án là {question.correctAnswer}
-                      {question.unit ? ` ${question.unit}` : ''}.
+                      Chính xác! Đáp án là{' '}
+                      {formatAnswerWithUnit(question.correctAnswer, question.unit)}.
                     </span>
                   </>
                 ) : (
                   <>
                     <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span>
-                      Đáp án đúng là {question.correctAnswer}
-                      {question.unit ? ` ${question.unit}` : ''}.
+                      Đáp án đúng là{' '}
+                      {formatAnswerWithUnit(question.correctAnswer, question.unit)}.
                     </span>
                   </>
                 )}

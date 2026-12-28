@@ -33,6 +33,7 @@ export function generateTopic8Grade4(
 ): Question {
   const canDiv = allowDivisibility(options);
   const isHk1 = options.semester === 'hk1';
+  const allowEnrichment = options.level !== 'truong';
 
   let builders: Array<() => Question> = [];
 
@@ -44,8 +45,10 @@ export function generateTopic8Grade4(
       () => genPerimeterHalfTrap4(rng, options, 'number_with_unit'),
       () => genMixedUnitArithmetic4(rng, options, 'number_with_unit'),
       () => genHiddenDiffTransferTrap4(rng, options, 'number_with_unit'),
-      () => genTreePlantingTrap4(rng, options, 'number_with_unit'),
     ];
+    if (allowEnrichment) {
+      builders.push(() => genTreePlantingTrap4(rng, options, 'number_with_unit'));
+    }
     if (!isHk1) {
       builders.push(
         () => genAreaUnitTrap4(rng, options, 'number_with_unit'),
@@ -63,8 +66,10 @@ export function generateTopic8Grade4(
       () => genPerimeterHalfTrap4(rng, options, subForce),
       () => genMixedUnitArithmetic4(rng, options, subForce),
       () => genHiddenDiffTransferTrap4(rng, options, subForce),
-      () => genTreePlantingTrap4(rng, options, subForce),
     ];
+    if (allowEnrichment) {
+      builders.push(() => genTreePlantingTrap4(rng, options, subForce));
+    }
     if (!isHk1) {
       builders.push(
         () => genAreaUnitTrap4(rng, options, subForce),
@@ -74,7 +79,7 @@ export function generateTopic8Grade4(
         builders.push(() => genSimplifyTrap4(rng, options, 'fraction'));
       }
     }
-    if (canDiv) {
+    if (canDiv && allowEnrichment) {
       builders.push(() => genDivisibilityTrap4(rng, options, 'number_input'));
     }
   } else {
@@ -84,22 +89,24 @@ export function generateTopic8Grade4(
       () => genHiddenDiffTransferTrap4(rng, options, forceAnswerType),
       () => genPerimeterHalfTrap4(rng, options, forceAnswerType),
       () => genOrderOfOpsTrap4(rng, options, forceAnswerType),
-      () => genCompareSameNumTrap4(rng, options),
       () => genRemainderRoundUpTrap4(rng, options, forceAnswerType),
       () => genDivisionRemainderTrap4(rng, options, forceAnswerType),
       () => genMixedUnitArithmetic4(rng, options, forceAnswerType),
-      () => genTreePlantingTrap4(rng, options, forceAnswerType),
       () => genPlaceValueTrap4(rng, options, forceAnswerType),
       () => genDigitCardsZeroTrap4(rng, options, forceAnswerType),
     ];
+    if (allowEnrichment) {
+      builders.push(() => genTreePlantingTrap4(rng, options, forceAnswerType));
+    }
     if (!isHk1) {
       builders.push(
+        () => genCompareSameNumTrap4(rng, options),
         () => genSimplifyTrap4(rng, options, forceAnswerType),
         () => genAreaUnitTrap4(rng, options, forceAnswerType),
         () => genFractionRemainingTrap4(rng, options, forceAnswerType),
       );
     }
-    if (canDiv) {
+    if (canDiv && allowEnrichment) {
       builders.push(() => genDivisibilityTrap4(rng, options, forceAnswerType));
     }
   }

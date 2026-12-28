@@ -46,6 +46,7 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
   const mistakesRef = useRef<Array<{ question: Question; wrongAnswer: string }>>([]);
   const startTimeRef = useRef<number>(Date.now());
   const completedRef = useRef<boolean>(false);
+  const resolvingRef = useRef<boolean>(false);
   const timeoutsRef = useRef<number[]>([]);
 
   const pairById = useMemo(() => {
@@ -71,12 +72,14 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
     mistakesRef.current = [];
     startTimeRef.current = Date.now();
     completedRef.current = false;
+    resolvingRef.current = false;
 
     return () => {
       for (const id of timeoutsRef.current) {
         window.clearTimeout(id);
       }
       timeoutsRef.current = [];
+      resolvingRef.current = false;
       stopSpeech();
     };
   }, [gameSet]);
@@ -116,6 +119,7 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
 
   const handleCardClick = (card: MatchingCard) => {
     if (completedRef.current) return;
+    if (resolvingRef.current || justMatchedPairId !== null) return;
     if (matchedPairIds.has(card.pairId)) return;
     if (wrongCardIds !== null) return;
 
@@ -143,12 +147,12 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
 
     if (firstCard.pairId === card.pairId) {
       // Matched pair!
+      resolvingRef.current = true;
       playCorrect();
       const matchedIdx = matchedPairIds.size;
       const pointsEarned = gameSet.pairPoints[matchedIdx] ?? 0;
       const nextScore = Math.min(100, score + pointsEarned);
-      const nextMatched = new Set(matchedPairIds);
-      nextMatched.add(card.pairId);
+      const nextMatchedCount = matchedIdx + 1;
 
       setSelectedCardId(null);
       setJustMatchedPairId(card.pairId);
@@ -156,19 +160,25 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
       setFeedbackNote(`Chính xác! +${pointsEarned} điểm`);
 
       scheduleTimeout(() => {
-        setMatchedPairIds(nextMatched);
+        setMatchedPairIds((prev) => {
+          const next = new Set(prev);
+          next.add(card.pairId);
+          return next;
+        });
         setJustMatchedPairId(null);
+        resolvingRef.current = false;
 
-        if (nextMatched.size >= gameSet.pairs.length) {
+        if (nextMatchedCount >= gameSet.pairs.length) {
           playRoundComplete();
           triggerCelebrationConfetti();
           scheduleTimeout(() => {
-            finishRound(nextScore, nextMatched.size);
+            finishRound(nextScore, nextMatchedCount);
           }, 420);
         }
       }, 340);
     } else {
       // Wrong pair!
+      resolvingRef.current = true;
       playWrong();
       const targetPair = pairById.get(firstCard.pairId);
       if (targetPair) {
@@ -200,6 +210,7 @@ export const MatchingPairsGame: React.FC<MatchingPairsGameProps> = ({
       scheduleTimeout(() => {
         setWrongCardIds(null);
         setSelectedCardId(null);
+        resolvingRef.current = false;
 
         if (mode === 'exam' && nextMistakes >= maxMistakes) {
           finishRound(score, matchedPairIds.size);

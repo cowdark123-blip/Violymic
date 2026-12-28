@@ -44,7 +44,7 @@ function genAddSubStory(rng: Rng, options: GeneratorOptions, asInput: boolean): 
       correctAnswer: String(ans),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, ans, [Math.abs(a - b), ans + 1, Math.max(0, ans - 1)], 0, 100),
+        : buildNumericOptions(rng, ans, [Math.abs(a - b), ans + 1, Math.max(0, ans - 1)], 0, semester === 'hk1' ? 10 : 100),
       unit: obj.unit,
       kidExplanationSteps: [
         `Từ khóa "cho thêm" và "tất cả" nghĩa là ta dùng phép CỘNG.`,
@@ -67,7 +67,7 @@ function genAddSubStory(rng: Rng, options: GeneratorOptions, asInput: boolean): 
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), Math.min(100, a + b)], 0, 100),
+      : buildNumericOptions(rng, ans, [ans + 1, Math.max(0, ans - 1), Math.min(100, a + b)], 0, semester === 'hk1' ? 10 : 100),
     unit: obj.unit,
     kidExplanationSteps: [
       `Từ khóa "tặng" và "còn lại" nghĩa là ta dùng phép TRỪ.`,
@@ -105,7 +105,7 @@ export function genMoreFewerStory(
       correctAnswer: String(ans),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, ans, [trapVal, ans + 1, Math.max(0, ans - 1)], 0, 100),
+        : buildNumericOptions(rng, ans, [trapVal, ans + 1, Math.max(0, ans - 1)], 0, semester === 'hk1' ? 10 : 100),
       unit: obj.unit,
       trapTag: 'nham_them_bot',
       kidExplanationSteps: [
@@ -132,7 +132,7 @@ export function genMoreFewerStory(
       correctAnswer: String(ans),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, ans, [trapVal, ans + 1, Math.max(0, ans - 1)], 0, 100),
+        : buildNumericOptions(rng, ans, [trapVal, ans + 1, Math.max(0, ans - 1)], 0, semester === 'hk1' ? 10 : 100),
       unit: obj.unit,
       trapTag: 'nham_them_bot',
       kidExplanationSteps: [
@@ -156,7 +156,7 @@ export function genMoreFewerStory(
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [Math.abs(a - b), ans + 1, Math.max(0, ans - 1)], 0, 100),
+      : buildNumericOptions(rng, ans, [Math.abs(a - b), ans + 1, Math.max(0, ans - 1)], 0, semester === 'hk1' ? 10 : 100),
     unit: obj.unit,
     kidExplanationSteps: [
       `${n2} có NHIỀU HƠN ${n1} ${b} ${obj.noun} nên ta làm phép CỘNG.`,
@@ -199,7 +199,7 @@ export function genQueueProblem(rng: Rng, options: GeneratorOptions, asInput: bo
       correctAnswer: String(ans),
       options: asInput
         ? undefined
-        : buildNumericOptions(rng, ans, [sum, ans - 1, sum + 1], 2, 20),
+        : buildNumericOptions(rng, ans, [sum, ans - 1, sum + 1], 2, semester === 'hk1' ? 10 : 20),
       unit: 'bạn',
       trapTag: 'quen_tru_1_xep_hang',
       kidExplanationSteps: [
@@ -237,7 +237,7 @@ export function genQueueProblem(rng: Rng, options: GeneratorOptions, asInput: bo
     correctAnswer: String(ans),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, ans, [sum, ans + 1, sum - 1], 2, 20),
+      : buildNumericOptions(rng, ans, [sum, ans + 1, sum - 1], 2, semester === 'hk1' ? 10 : 20),
     unit: 'bạn',
     trapTag: 'quen_tru_1_xep_hang',
     kidExplanationSteps: [
@@ -281,7 +281,7 @@ export function genAgeInvarianceProblem(
     correctAnswer: String(diff),
     options: asInput
       ? undefined
-      : buildNumericOptions(rng, diff, [trapPlusYears, diff + 1, Math.max(1, diff - 1)], 1, 25),
+      : buildNumericOptions(rng, diff, [trapPlusYears, diff + 1, Math.max(1, diff - 1)], 1, semester === 'hk1' ? 10 : 25),
     unit: 'tuổi',
     trapTag: 'tuoi_khong_doi',
     kidExplanationSteps: [

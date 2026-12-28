@@ -235,6 +235,14 @@ export function getTopicMeta(grade: Grade, topic: TopicId): TopicMeta {
   return TOPIC_META_BY_GRADE[grade][topic];
 }
 
+export function isTopicSupportedInSemester(
+  grade: Grade,
+  topic: TopicId,
+  semester: Semester,
+): boolean {
+  return getTopicMeta(grade, topic).semesterSupport.includes(semester);
+}
+
 export const LEVEL_LABELS: Record<Level, { name: string; badge: string; description: string }> = {
   truong: {
     name: 'Cấp Trường',
@@ -492,6 +500,7 @@ export interface AdventureClimbGameProps {
   semester: Semester;
   mode: 'practice' | 'exam';
   requireSimplifiedFraction?: boolean;
+  highlightKeywords?: boolean;
   ttsEnabled?: boolean;
   mascotId?: MascotId;
   onComplete: (outcome: GameRoundOutcome) => void;
@@ -505,6 +514,7 @@ export interface TreasureFillGameProps {
   semester: Semester;
   mode: 'practice' | 'exam';
   requireSimplifiedFraction?: boolean;
+  highlightKeywords?: boolean;
   ttsEnabled?: boolean;
   onComplete: (outcome: GameRoundOutcome) => void;
   onMistake?: (question: Question, wrongAnswer: string) => void;

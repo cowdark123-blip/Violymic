@@ -12,14 +12,21 @@ import type {
   TopicId,
   TrapTag,
 } from '../../types';
-import { compareExactKey, formatFrac, simplify } from '../../utils/fraction';
+import {
+  compareExactKey,
+  formatFrac,
+  parseFractionInput,
+  simplify,
+} from '../../utils/fraction';
 import { createRng, pick, randInt, shuffle, uid, type Rng } from '../rng';
 import {
   capitalizeFirst,
   formatViNumber,
+  normalizeNumericInput,
   numberToVietnameseLarge,
 } from '../vietnameseNumbers';
 import {
+  buildFractionOptions4,
   buildStringOptions4,
   kw4,
   toRomanCentury,
@@ -130,29 +137,31 @@ function buildMatchingCandidatePool4(
     }
   }
 
-  // 2. Fraction visual <-> Fraction
-  const visFracs: Fraction[] = shuffle(rng, [
-    { num: 1, den: 4 },
-    { num: 3, den: 8 },
-    { num: 5, den: 8 },
-    { num: 4, den: 5 },
-    { num: 1, den: 6 },
-  ]);
-  for (let i = 0; i < 2; i++) {
-    const f = visFracs[i];
-    pool.push({
-      sortKeyNum: f.num,
-      sortKeyDen: f.den,
-      leftDisplay: `Hình phân số (${i + 1})`,
-      leftVisual: {
-        kind: 'fraction_model',
-        mode: i % 2 === 0 ? 'circle' : 'bar',
-        items: [{ num: f.num, den: f.den, color: i % 2 === 0 ? 'mint' : 'sky' }],
-        showNumericLabels: false,
-      },
-      rightDisplay: `${f.num}/${f.den}`,
-      explainText: `Hình chia làm ${f.den} phần bằng nhau, tô màu ${f.num} phần nên biểu diễn phân số ${f.num}/${f.den}.`,
-    });
+  // 2. Fraction visual <-> Fraction (HK2/all only)
+  if (semester !== 'hk1') {
+    const visFracs: Fraction[] = shuffle(rng, [
+      { num: 1, den: 4 },
+      { num: 3, den: 8 },
+      { num: 5, den: 8 },
+      { num: 4, den: 5 },
+      { num: 1, den: 6 },
+    ]);
+    for (let i = 0; i < 2; i++) {
+      const f = visFracs[i];
+      pool.push({
+        sortKeyNum: f.num,
+        sortKeyDen: f.den,
+        leftDisplay: `Hình phân số (${i + 1})`,
+        leftVisual: {
+          kind: 'fraction_model',
+          mode: i % 2 === 0 ? 'circle' : 'bar',
+          items: [{ num: f.num, den: f.den, color: i % 2 === 0 ? 'mint' : 'sky' }],
+          showNumericLabels: false,
+        },
+        rightDisplay: `${f.num}/${f.den}`,
+        explainText: `Hình chia làm ${f.den} phần bằng nhau, tô màu ${f.num} phần nên biểu diễn phân số ${f.num}/${f.den}.`,
+      });
+    }
   }
 
   // 3. Year <-> Roman century (round century trap!)
@@ -245,7 +254,7 @@ function buildMatchingCandidatePool4(
   }
 
   // 6. Fast calc & Order of ops expressions <-> value
-  const k25 = randInt(rng, 4, 17);
+  const k25 = semester === 'hk1' ? randInt(rng, 2, 9) : randInt(rng, 4, 17);
   pool.push({
     sortKeyNum: k25 * 100,
     sortKeyDen: 1,
@@ -276,14 +285,16 @@ function buildMatchingCandidatePool4(
     trapTag: 'thu_tu_phep_tinh',
   });
 
-  const dBase = randInt(rng, 11, 29);
-  pool.push({
-    sortKeyNum: dBase * 100,
-    sortKeyDen: 1,
-    leftDisplay: `${dBase} × 99 + ${dBase}`,
-    rightDisplay: formatViNumber(dBase * 100),
-    explainText: `${dBase} × (99 + 1) = ${dBase} × 100 = ${formatViNumber(dBase * 100)}.`,
-  });
+  if (semester !== 'hk1') {
+    const dBase = randInt(rng, 11, 29);
+    pool.push({
+      sortKeyNum: dBase * 100,
+      sortKeyDen: 1,
+      leftDisplay: `${dBase} × 99 + ${dBase}`,
+      rightDisplay: formatViNumber(dBase * 100),
+      explainText: `${dBase} × (99 + 1) = ${dBase} × 100 = ${formatViNumber(dBase * 100)}.`,
+    });
+  }
 
   // 7. Large number <-> Vietnamese reading
   const bigNums = shuffle(rng, [
@@ -416,6 +427,7 @@ function buildSortingPoolByDimension(
   rng: Rng,
   dimension: 'fraction' | 'number' | 'mass' | 'time' | 'area',
   level: Level,
+  semester: Semester,
 ): Array<Omit<SortingItem, 'id'>> {
   if (dimension === 'fraction') {
     const rawFracs: Array<[number, number]> = [
@@ -505,6 +517,7 @@ function buildSortingPoolByDimension(
 
   if (dimension === 'time') {
     // All sortKeyNum in SECONDS (exact integer!)
+    const isHk1 = semester === 'hk1';
     const specs: Array<{ display: string; sec: number; explain: string }> = [
       { display: '30 giây', sec: 30, explain: '30 giây' },
       { display: '45 giây', sec: 45, explain: '45 giây' },
@@ -514,17 +527,27 @@ function buildSortingPoolByDimension(
       { display: '2 phút 30 giây', sec: 150, explain: '2 phút 30 giây = 150 giây' },
       { display: '5 phút', sec: 300, explain: '5 phút = 300 giây' },
       { display: '10 phút', sec: 600, explain: '10 phút = 600 giây' },
-      { display: '1/4 giờ', sec: 900, explain: '1/4 giờ = 15 phút = 900 giây' },
-      { display: '1/3 giờ', sec: 1_200, explain: '1/3 giờ = 20 phút = 1 200 giây' },
-      { display: '1/2 giờ', sec: 1_800, explain: '1/2 giờ = 30 phút = 1 800 giây' },
+      isHk1
+        ? { display: '15 phút', sec: 900, explain: '15 phút = 900 giây' }
+        : { display: '1/4 giờ', sec: 900, explain: '1/4 giờ = 15 phút = 900 giây' },
+      isHk1
+        ? { display: '20 phút', sec: 1_200, explain: '20 phút = 1 200 giây' }
+        : { display: '1/3 giờ', sec: 1_200, explain: '1/3 giờ = 20 phút = 1 200 giây' },
+      isHk1
+        ? { display: '30 phút', sec: 1_800, explain: '30 phút = 1 800 giây' }
+        : { display: '1/2 giờ', sec: 1_800, explain: '1/2 giờ = 30 phút = 1 800 giây' },
       { display: '45 phút', sec: 2_700, explain: '45 phút = 2 700 giây' },
       { display: '1 giờ', sec: 3_600, explain: '1 giờ = 60 phút' },
       { display: '1 giờ 15 phút', sec: 4_500, explain: '1 giờ 15 phút = 75 phút' },
       { display: '1 giờ 40 phút', sec: 6_000, explain: '1 giờ 40 phút = 100 phút' },
       { display: '2 giờ', sec: 7_200, explain: '2 giờ = 120 phút' },
       { display: '3 giờ 10 phút', sec: 11_400, explain: '3 giờ 10 phút = 190 phút' },
-      { display: '1/4 ngày', sec: 21_600, explain: '1/4 ngày = 6 giờ' },
-      { display: '1/2 ngày', sec: 43_200, explain: '1/2 ngày = 12 giờ' },
+      isHk1
+        ? { display: '6 giờ', sec: 21_600, explain: '6 giờ = 360 phút' }
+        : { display: '1/4 ngày', sec: 21_600, explain: '1/4 ngày = 6 giờ' },
+      isHk1
+        ? { display: '12 giờ', sec: 43_200, explain: '12 giờ = 720 phút' }
+        : { display: '1/2 ngày', sec: 43_200, explain: '1/2 ngày = 12 giờ' },
       { display: '1 ngày', sec: 86_400, explain: '1 ngày = 24 giờ' },
       { display: '1 ngày 6 giờ', sec: 108_000, explain: '1 ngày 6 giờ = 30 giờ' },
     ];
@@ -630,7 +653,7 @@ export function generateSortingGrid4(options: GeneratorOptions): SortingGameSet 
       : ['fraction', 'number', 'mass', 'time', 'area'];
   const chosenDimension = pick(rng, dimensions);
 
-  const pool = shuffle(rng, buildSortingPoolByDimension(rng, chosenDimension, level));
+  const pool = shuffle(rng, buildSortingPoolByDimension(rng, chosenDimension, level, semester));
   const selected: SortingItem[] = [];
   const usedDisplays = new Set<string>();
 
@@ -763,12 +786,16 @@ export function generateWorksheet4(
 ): Question[] {
   const rng = createRng();
   const count = Math.max(1, config.questionCount);
-  const topics: TopicId[] =
+  const rawTopics: TopicId[] =
     config.topics.length > 0
       ? config.topics
       : config.semester === 'hk1'
         ? [1, 2, 4, 5, 6, 7, 8]
         : [1, 2, 3, 4, 5, 6, 7, 8];
+  const filteredTopics =
+    config.semester === 'hk1' ? rawTopics.filter((t) => t !== 3) : rawTopics;
+  const topics: TopicId[] =
+    filteredTopics.length > 0 ? filteredTopics : [1, 2, 4, 5, 6, 7, 8];
 
   const genOpts: GeneratorOptions = {
     grade: 4,
@@ -796,6 +823,131 @@ export function generateWorksheet4(
   return questions;
 }
 
+const VISUAL_PLACEHOLDER_RE = /^(Hình\s+(phân số|góc)|Đếm hình)\s*\(\d+\)$/i;
+
+interface ParsedOptionKey4 {
+  dim: 'fraction' | 'mass' | 'time' | 'area' | 'century' | 'angle' | 'number';
+  sortKeyNum: number;
+  sortKeyDen: number;
+  numericValue: number;
+}
+
+function parseRomanCentury(roman: string): number | null {
+  const map: Record<string, number> = { I: 1, V: 5, X: 10 };
+  let total = 0;
+  for (let i = 0; i < roman.length; i++) {
+    const cur = map[roman[i]];
+    const next = map[roman[i + 1]] ?? 0;
+    if (!cur) return null;
+    total += cur < next ? -cur : cur;
+  }
+  return total > 0 ? total : null;
+}
+
+function parseCompoundUnit(text: string, table: Record<string, number>): number | null {
+  const re = /(\d+(?:\s+\d{3})*)\s*(tấn|tạ|yến|kg|g|ngày|giờ|phút|giây|m²|dm²|cm²|mm²)(?=$|\s)/gi;
+  let total = 0;
+  let matched = 0;
+  let consumed = '';
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const unit = m[2].toLowerCase();
+    const mult = table[unit];
+    if (mult === undefined) return null;
+    const val = Number(normalizeNumericInput(m[1]));
+    if (!Number.isFinite(val)) return null;
+    total += val * mult;
+    matched++;
+    consumed += m[0];
+  }
+  if (matched === 0) return null;
+  if (consumed.replace(/\s+/g, '') !== text.replace(/\s+/g, '')) return null;
+  return total;
+}
+
+function parseExactOptionKey4(display: string): ParsedOptionKey4 | null {
+  const trimmed = display.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith('Thế kỉ ')) {
+    const c = parseRomanCentury(trimmed.slice('Thế kỉ '.length).trim());
+    if (c !== null) return { dim: 'century', sortKeyNum: c, sortKeyDen: 1, numericValue: c };
+  }
+
+  const angleMatch = trimmed.match(/\((\d+)°\)/);
+  if (angleMatch && trimmed.startsWith('Góc ')) {
+    const deg = Number(angleMatch[1]);
+    return { dim: 'angle', sortKeyNum: deg, sortKeyDen: 1, numericValue: deg };
+  }
+
+  if (/^\d+\s*\/\s*\d+$/.test(trimmed)) {
+    const parsed = parseFractionInput(trimmed);
+    if (parsed.ok && parsed.fraction) {
+      const s = simplify(parsed.fraction);
+      return {
+        dim: 'fraction',
+        sortKeyNum: s.num,
+        sortKeyDen: s.den,
+        numericValue: s.num / s.den,
+      };
+    }
+  }
+
+  const massGrams = parseCompoundUnit(trimmed, {
+    tấn: 1_000_000,
+    tạ: 100_000,
+    yến: 10_000,
+    kg: 1_000,
+    g: 1,
+  });
+  if (massGrams !== null) {
+    return { dim: 'mass', sortKeyNum: massGrams, sortKeyDen: 1, numericValue: massGrams };
+  }
+
+  const timeSec = parseCompoundUnit(trimmed, {
+    ngày: 86_400,
+    giờ: 3_600,
+    phút: 60,
+    giây: 1,
+  });
+  if (timeSec !== null) {
+    return { dim: 'time', sortKeyNum: timeSec, sortKeyDen: 1, numericValue: timeSec };
+  }
+
+  const areaMm2 = parseCompoundUnit(trimmed, {
+    'm²': 1_000_000,
+    'dm²': 10_000,
+    'cm²': 100,
+    'mm²': 1,
+  });
+  if (areaMm2 !== null) {
+    return { dim: 'area', sortKeyNum: areaMm2, sortKeyDen: 1, numericValue: areaMm2 };
+  }
+
+  const normNum = normalizeNumericInput(trimmed);
+  if (/^\d+$/.test(normNum)) {
+    const n = Number(normNum);
+    if (Number.isSafeInteger(n)) {
+      return { dim: 'number', sortKeyNum: n, sortKeyDen: 1, numericValue: n };
+    }
+  }
+
+  return null;
+}
+
+function areOptionsEquivalent4(a: string, b: string): boolean {
+  if (a.trim() === b.trim()) return true;
+  const ka = parseExactOptionKey4(a);
+  const kb = parseExactOptionKey4(b);
+  if (!ka || !kb) return false;
+  const compatible =
+    ka.dim === kb.dim ||
+    (ka.dim === 'fraction' && kb.dim === 'number') ||
+    (ka.dim === 'number' && kb.dim === 'fraction');
+  if (!compatible) return false;
+  return compareExactKey(ka, kb) === 0;
+}
+
 export function createMistakeQuestionFromPair4(
   pair: MatchingPair,
   wrongCardDisplay: string,
@@ -808,56 +960,95 @@ export function createMistakeQuestionFromPair4(
   const targetCard = pair.right;
   const correct = targetCard.display;
 
-  const distractors: string[] = [];
-  if (
+  const isVisualPlaceholder = (s: string) => VISUAL_PLACEHOLDER_RE.test(s.trim());
+  const cleanWrong =
     wrongCardDisplay &&
-    wrongCardDisplay.trim() !== correct.trim() &&
-    wrongCardDisplay.trim() !== promptCard.display.trim()
-  ) {
-    distractors.push(wrongCardDisplay);
+    !isVisualPlaceholder(wrongCardDisplay) &&
+    !areOptionsEquivalent4(wrongCardDisplay, correct) &&
+    !areOptionsEquivalent4(wrongCardDisplay, promptCard.display)
+      ? wrongCardDisplay.trim()
+      : '';
+
+  const rawDistractors: string[] = [];
+  if (cleanWrong) {
+    rawDistractors.push(cleanWrong);
   }
 
-  // Generate style-matched distractors so we always have 4 unique clean options
-  if (correct.startsWith('Thế kỉ ')) {
-    const baseC = Math.round(pair.sortKeyNum ?? pair.numericValue);
-    distractors.push(
-      `Thế kỉ ${toRomanCentury(baseC + 1)}`,
-      `Thế kỉ ${toRomanCentury(Math.max(1, baseC - 1))}`,
-      `Thế kỉ ${toRomanCentury(baseC + 2)}`,
-      `Thế kỉ ${toRomanCentury(Math.max(1, baseC - 2))}`,
-    );
-  } else if (/^\d+\/\d+$/.test(correct)) {
+  const isReadingWords =
+    !correct.startsWith('Thế kỉ ') &&
+    !correct.includes('Góc ') &&
+    !/^\d+\/\d+$/.test(correct) &&
+    !/\d/.test(correct);
+
+  // Generate style-matched distractors so we always have 4 unique, mathematically distinct options
+  let options: string[];
+  if (/^\d+\/\d+$/.test(correct)) {
     const [n, d] = correct.split('/').map(Number);
-    distractors.push(
-      `${n + 1}/${d}`,
-      `${Math.max(1, n)}/${d + 1}`,
-      `${n + 1}/${d + 2}`,
-      `${Math.max(1, d - n)}/${d + 1}`,
+    const preferred: Fraction[] = [];
+    if (cleanWrong && /^\d+\/\d+$/.test(cleanWrong)) {
+      const [wn, wd] = cleanWrong.split('/').map(Number);
+      preferred.push({ num: wn, den: wd });
+    }
+    preferred.push(
+      { num: n + 1, den: d },
+      { num: Math.max(1, n), den: d + 1 },
+      { num: Math.max(1, d - n), den: d + 1 },
+      { num: n + 2, den: d + 1 },
     );
-  } else if (correct.includes('Góc ')) {
-    distractors.push('Góc nhọn (45°)', 'Góc vuông (90°)', 'Góc tù (120°)', 'Góc bẹt (180°)');
+    options = buildFractionOptions4(rng, simplify({ num: n, den: d }), preferred, true);
   } else {
-    const unitMatch = correct.match(/\s+(kg|phút|dm²|cm²|m²|giờ|tạ|tấn)$/);
-    const unitSuffix = unitMatch ? ` ${unitMatch[1]}` : '';
-    const numVal = Math.max(1, Math.round(pair.sortKeyNum ?? pair.numericValue));
-    const step = numVal >= 10_000 ? 1_000 : numVal >= 1_000 ? 100 : numVal >= 100 ? 10 : 1;
-    distractors.push(
-      `${formatViNumber(numVal + step)}${unitSuffix}`,
-      `${formatViNumber(Math.max(1, numVal - step))}${unitSuffix}`,
-      `${formatViNumber(numVal + step * 2)}${unitSuffix}`,
-      `${formatViNumber(numVal + step * 3)}${unitSuffix}`,
-    );
+    if (correct.startsWith('Thế kỉ ')) {
+      const baseC = Math.round(pair.sortKeyNum ?? pair.numericValue);
+      rawDistractors.push(
+        `Thế kỉ ${toRomanCentury(baseC + 1)}`,
+        `Thế kỉ ${toRomanCentury(Math.max(1, baseC - 1))}`,
+        `Thế kỉ ${toRomanCentury(baseC + 2)}`,
+        `Thế kỉ ${toRomanCentury(Math.max(1, baseC - 2))}`,
+      );
+    } else if (correct.includes('Góc ')) {
+      rawDistractors.push('Góc nhọn (45°)', 'Góc vuông (90°)', 'Góc tù (120°)', 'Góc bẹt (180°)');
+    } else if (isReadingWords) {
+      const baseVal = Math.max(1_000, Math.round(pair.sortKeyNum ?? pair.numericValue));
+      const deltas = shuffle(rng, [1_000, -1_000, 10_000, -10_000, 100, -100, 100_000]);
+      for (const delta of deltas) {
+        const cand = baseVal + delta;
+        if (cand >= 1_000 && cand <= 999_999_999) {
+          rawDistractors.push(capitalizeFirst(numberToVietnameseLarge(cand)));
+        }
+      }
+    } else {
+      const unitMatch = correct.match(/\s+(kg|g|phút|giây|dm²|cm²|m²|mm²|giờ|tạ|tấn)$/);
+      const unitSuffix = unitMatch ? ` ${unitMatch[1]}` : '';
+      const numVal = Math.max(1, Math.round(pair.sortKeyNum ?? pair.numericValue));
+      const step = numVal >= 10_000 ? 1_000 : numVal >= 1_000 ? 100 : numVal >= 100 ? 10 : 1;
+      rawDistractors.push(
+        `${formatViNumber(numVal + step)}${unitSuffix}`,
+        `${formatViNumber(Math.max(1, numVal - step))}${unitSuffix}`,
+        `${formatViNumber(numVal + step * 2)}${unitSuffix}`,
+        `${formatViNumber(numVal + step * 3)}${unitSuffix}`,
+      );
+    }
+
+    const deduped: string[] = [correct];
+    const fallbackPool = [
+      `${formatViNumber(Math.round(pair.numericValue) + 11)}`,
+      `${formatViNumber(Math.round(pair.numericValue) + 23)}`,
+      `${formatViNumber(Math.round(pair.numericValue) + 37)}`,
+    ];
+    for (const cand of [...rawDistractors, ...fallbackPool]) {
+      if (deduped.length >= 4) break;
+      if (!cand || !cand.trim() || isVisualPlaceholder(cand)) continue;
+      if (deduped.every((existing) => !areOptionsEquivalent4(existing, cand))) {
+        deduped.push(cand);
+      }
+    }
+    options = shuffle(rng, deduped);
   }
 
   const promptText = promptCard.subVisual
     ? 'Quan sát hình bên dưới và chọn đáp án có giá trị TƯƠNG ĐƯƠNG:'
     : `Chọn đáp án có giá trị BẰNG với "${promptCard.display}":`;
-
-  const options = buildStringOptions4(rng, correct, distractors, [
-    `${formatViNumber(Math.round(pair.numericValue) + 11)}`,
-    `${formatViNumber(Math.round(pair.numericValue) + 23)}`,
-    `${formatViNumber(Math.round(pair.numericValue) + 37)}`,
-  ]);
+  const promptRef = promptCard.subVisual ? 'hình bên trên' : `"${promptCard.display}"`;
 
   return {
     id: uid('g4_msq_pair', rng),
@@ -874,9 +1065,9 @@ export function createMistakeQuestionFromPair4(
     trapTag: pair.trapTag,
     kidExplanationSteps: [
       pair.explainText,
-      `Đáp án chính xác ghép cặp với "${promptCard.display}" là "${correct}".`,
-      wrongCardDisplay && wrongCardDisplay !== correct
-        ? `Lưu ý: "${wrongCardDisplay}" không khớp giá trị với thẻ này.`
+      `Đáp án chính xác ghép cặp với ${promptRef} là "${correct}".`,
+      cleanWrong
+        ? `Lưu ý: "${cleanWrong}" không khớp giá trị với thẻ này.`
         : 'Hãy kiểm tra kỹ đơn vị hoặc rút gọn trước khi ghép cặp.',
     ],
     hintText: 'Đổi về cùng đơn vị hoặc tính giá trị rút gọn trước khi chọn cặp tương ứng.',
@@ -963,10 +1154,17 @@ export function createMistakeQuestionFromSorting4(
     formatViNumber(baseNum + 99_993),
   ]);
 
+  const topic: TopicId =
+    dim === 'fraction'
+      ? 3
+      : dim === 'mass' || dim === 'time' || dim === 'area'
+        ? 5
+        : 1;
+
   return {
     id: uid('g4_msq_sort', rng),
     grade: 4,
-    topic: 3,
+    topic,
     semester,
     level,
     promptText: `Khi sắp xếp theo thứ tự ${dirLabel}, trong 4 giá trị dưới đây, giá trị nào cần chọn ĐẦU TIÊN?`,

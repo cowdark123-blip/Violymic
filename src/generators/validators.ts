@@ -9,6 +9,10 @@ import type {
 import { isAllowedAdd, isAllowedSub } from './helpers';
 
 const BAD_TOKEN_RE = /\b(NaN|undefined|null)\b/;
+const TEMPLATE_MARKER_RE = /\$\{|\}/;
+const DUPLICATE_UNIT_RE = /(?:^|\s)(cm|giờ|kg|g|m²|dm²|cm²)\s+\1(?=\s|$|[.,!?:;])/i;
+const NEGATIVE_STEP_RE = /=\s*-\d+/;
+const GRADE1_FORBIDDEN_OP_RE = /[×÷*]|\s:\s|\d:\d/;
 
 /**
  * Validates the 3D Stacked Cubes visibility invariant:
@@ -286,7 +290,7 @@ export function validateQuestion(
   q: Question,
   opts?: { allowCarryOver10?: boolean },
 ): ValidationResult {
-  const allowCarryOver10 = opts?.allowCarryOver10 === true;
+  const effectiveAllowCarryOver10 = Boolean(opts?.allowCarryOver10 && q?.semester !== 'hk1');
   const errors: string[] = [];
 
   if (!q || typeof q !== 'object') {
@@ -303,6 +307,10 @@ export function validateQuestion(
     errors.push('Empty correctAnswer');
   } else if (BAD_TOKEN_RE.test(q.correctAnswer)) {
     errors.push(`correctAnswer contains invalid token: ${q.correctAnswer}`);
+  }
+
+  if (q.unit && typeof q.correctAnswer === 'string' && q.correctAnswer.trim().endsWith(q.unit)) {
+    errors.push(`Duplicate unit "${q.unit}" already embedded in correctAnswer "${q.correctAnswer}"`);
   }
 
   if (!q.hintText || BAD_TOKEN_RE.test(q.hintText)) {
@@ -350,13 +358,53 @@ export function validateQuestion(
     errors.push(`Invalid answerType: ${String(q.answerType)}`);
   }
 
+  // Scan text fields for template leaks, duplicate units, negative steps, and out-of-grade operators
+  const textFields: Array<[string, string]> = [];
+  if (q.promptText) textFields.push(['promptText', q.promptText]);
+  if (q.hintText) textFields.push(['hintText', q.hintText]);
+  if (q.options) {
+    for (const opt of q.options) {
+      if (typeof opt === 'string') textFields.push(['option', opt]);
+    }
+  }
+  if (Array.isArray(q.kidExplanationSteps)) {
+    for (let i = 0; i < q.kidExplanationSteps.length; i++) {
+      const step = q.kidExplanationSteps[i];
+      if (typeof step === 'string') textFields.push([`kidExplanationSteps[${i}]`, step]);
+    }
+  }
+
+  const isGrade1 = q.grade !== 4;
+  for (const [label, text] of textFields) {
+    if (TEMPLATE_MARKER_RE.test(text)) {
+      errors.push(`${label}: contains uninterpolated template marker in "${text}"`);
+    }
+    if (DUPLICATE_UNIT_RE.test(text)) {
+      errors.push(`${label}: contains duplicate adjacent unit in "${text}"`);
+    }
+    if (NEGATIVE_STEP_RE.test(text)) {
+      errors.push(`${label}: contains negative arithmetic result in "${text}"`);
+    }
+    if (isGrade1 && GRADE1_FORBIDDEN_OP_RE.test(text)) {
+      errors.push(`${label}: contains out-of-grade operator in "${text}"`);
+    }
+  }
+
   // Validate arithmetic chains in prompt, options, and explanation steps
   if (q.promptText) {
-    errors.push(...validateArithmeticText(q.promptText, allowCarryOver10, 'promptText'));
+    errors.push(...validateArithmeticText(q.promptText, effectiveAllowCarryOver10, 'promptText'));
   }
   if (q.options) {
     for (const opt of q.options) {
-      errors.push(...validateArithmeticText(opt, allowCarryOver10, 'option'));
+      errors.push(...validateArithmeticText(opt, effectiveAllowCarryOver10, 'option'));
+    }
+  }
+  if (Array.isArray(q.kidExplanationSteps)) {
+    for (let i = 0; i < q.kidExplanationSteps.length; i++) {
+      const step = q.kidExplanationSteps[i];
+      if (typeof step === 'string') {
+        errors.push(...validateArithmeticText(step, effectiveAllowCarryOver10, `kidExplanationSteps[${i}]`));
+      }
     }
   }
 

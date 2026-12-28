@@ -286,7 +286,7 @@ export function App() {
   );
 
   const handleStandaloneComplete = useCallback(
-    (gameType: GameType, outcome: GameRoundOutcome) => {
+    (_gameType: GameType, outcome: GameRoundOutcome) => {
       const reward = calculatePracticeReward({
         correctCount: outcome.correctCount,
         totalCount: Math.max(1, outcome.totalCount),
@@ -306,17 +306,7 @@ export function App() {
           Date.now(),
           prev.activeGrade,
         );
-        return updateGradeState(next, prev.activeGrade, (gs) => {
-          let nextMistakes = gs.mistakes;
-          for (const m of outcome.mistakes) {
-            nextMistakes = upsertMistake(nextMistakes, {
-              question: { ...m.question, grade: m.question.grade ?? prev.activeGrade },
-              source: gameType,
-              wrongAnswer: m.wrongAnswer,
-            });
-          }
-          return { ...gs, mistakes: nextMistakes };
-        });
+        return next;
       });
 
       setStandaloneGame((prev) => (prev ? { ...prev, outcome, reward } : null));
@@ -412,7 +402,11 @@ export function App() {
           round.gameType === 'matching'
             ? 2
             : round.gameType === 'sorting'
-              ? 3
+              ? g === 4
+                ? result.semester === 'hk1'
+                  ? 1
+                  : 5
+                : 3
               : round.gameType === 'adventure'
                 ? 6
                 : 1;
@@ -731,6 +725,7 @@ export function App() {
                 semester={gradeState.settings.defaultSemester}
                 mode="practice"
                 requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                highlightKeywords={gradeState.settings.highlightKeywords}
                 ttsEnabled={gradeState.settings.ttsEnabled}
                 mascotId={gradeState.progress.selectedMascot}
                 onMistake={(q, wrong) => handleStandaloneMistake('adventure', q, wrong)}
@@ -744,6 +739,7 @@ export function App() {
                 semester={gradeState.settings.defaultSemester}
                 mode="practice"
                 requireSimplifiedFraction={gradeState.settings.requireSimplifiedFraction}
+                highlightKeywords={gradeState.settings.highlightKeywords}
                 ttsEnabled={gradeState.settings.ttsEnabled}
                 onMistake={(q, wrong) => handleStandaloneMistake('treasure', q, wrong)}
                 onComplete={(outcome) => handleStandaloneComplete('treasure', outcome)}
@@ -773,6 +769,7 @@ export function App() {
             onRecordAttempt={handlePracticeAttempt}
             onSessionComplete={handlePracticeSessionComplete}
             onToggleTts={handleToggleTts}
+            onSwitchToHk2={() => handleChangeSemester('hk2')}
           />
         ) : activeTab === 'exam' ? (
           <ExamPage

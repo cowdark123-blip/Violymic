@@ -1,4 +1,5 @@
 import React from 'react';
+import { formatViNumber as formatViInt } from '../generators/vietnameseNumbers';
 import type { BarChartVisualPayload } from '../types';
 
 interface BarChartVisualProps {
@@ -66,7 +67,7 @@ function computeNiceAxis(maxValue: number): { yMax: number; step: number; ticks:
 }
 
 function formatViNumber(n: number): string {
-  if (Number.isInteger(n)) return n.toLocaleString('vi-VN');
+  if (Number.isInteger(n)) return formatViInt(n);
   const rounded = Math.round(n * 100) / 100;
   return rounded.toString().replace('.', ',');
 }

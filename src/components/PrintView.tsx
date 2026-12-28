@@ -6,6 +6,7 @@ import {
   TRAP_LABELS,
   type PrintViewProps,
 } from '../contracts';
+import { formatAnswerWithUnit } from '../pages/extraPrefs';
 import { playClick } from '../utils/sound';
 import { VisualRenderer } from '../visuals/VisualRenderer';
 
@@ -205,8 +206,7 @@ export const PrintView: React.FC<PrintViewProps> = ({
                         {idx + 1}
                       </td>
                       <td className="px-3 py-2.5 font-num font-bold text-mint-strong">
-                        {q.correctAnswer}
-                        {q.unit ? ` ${q.unit}` : ''}
+                        {formatAnswerWithUnit(q.correctAnswer, q.unit)}
                       </td>
                       <td className="px-3 py-2.5 text-ink-muted">
                         {q.trapTag ? TRAP_LABELS[q.trapTag] : '—'}

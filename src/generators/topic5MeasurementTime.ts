@@ -3,6 +3,9 @@ import type { Question, ScaleItemType } from '../types';
 import {
   buildNumericOptions,
   buildStringOptions,
+  canUseCarryOver10,
+  isAllowedAdd,
+  isAllowedSub,
   isNoBorrowSub,
   kw,
   maxRangeFor,
@@ -238,7 +241,6 @@ export function genRulerQuestion(
     answerType: 'multiple_choice',
     correctAnswer: correctStr,
     options: buildNumericOptions(rng, length, distractorVals, 1, maxCm + 2, (v) => `${v} cm`),
-    unit: 'cm',
     trapTag: startCm > 0 ? 'sai_thuoc_ke' : undefined,
     kidExplanationSteps:
       startCm > 0
@@ -314,7 +316,6 @@ function genCmArithmetic(rng: Rng, options: GeneratorOptions, asInput: boolean):
     answerType: 'multiple_choice',
     correctAnswer: correctStr,
     options: buildStringOptions(rng, correctStr, wrongOptions, 4),
-    unit: 'cm',
     trapTag: 'thieu_don_vi_cm',
     kidExplanationSteps: [
       `Tính số đo: ${a} ${op} ${b} = ${ans}.`,
@@ -329,9 +330,19 @@ export function genClockQuestion(rng: Rng, options: GeneratorOptions, asInput: b
   const askOffset = level !== 'truong' && rng() < 0.55;
 
   if (askOffset) {
-    const isLater = rng() < 0.65;
-    const delta = randInt(rng, 1, 3);
-    const hour = isLater ? randInt(rng, 1, 12 - delta) : randInt(rng, delta + 1, 12);
+    const allowCarry = canUseCarryOver10(options);
+    const validPairs: Array<{ hour: number; delta: number; isLater: boolean }> = [];
+    for (let h = 1; h <= 12; h++) {
+      for (let d = 1; d <= 3; d++) {
+        if (h + d <= 12 && isAllowedAdd(h, d, allowCarry)) {
+          validPairs.push({ hour: h, delta: d, isLater: true });
+        }
+        if (h - d >= 1 && isAllowedSub(h, d, allowCarry)) {
+          validPairs.push({ hour: h, delta: d, isLater: false });
+        }
+      }
+    }
+    const { hour, delta, isLater } = pick(rng, validPairs);
     const targetHour = isLater ? hour + delta : hour - delta;
     const phrase = isLater ? `${delta} giờ nữa` : `${delta} giờ trước`;
 
@@ -340,7 +351,7 @@ export function genClockQuestion(rng: Rng, options: GeneratorOptions, asInput: b
       topic: 5,
       semester,
       level,
-      promptText: `Đồng hồ bên dưới chỉ mấy giờ hiện tại? Hỏi ${phrase} đồng hồ chỉ mấy giờ?`,
+      promptText: `Quan sát đồng hồ bên dưới. Hỏi ${phrase} đồng hồ chỉ mấy giờ?`,
       highlightKeywords: kw(options, [phrase, 'mấy giờ']),
       visualPayload: { kind: 'clock', hour, minute: 0, showQuarterMarks: true },
       explainVisualPayload: {
@@ -355,7 +366,7 @@ export function genClockQuestion(rng: Rng, options: GeneratorOptions, asInput: b
       options: asInput
         ? undefined
         : buildNumericOptions(rng, targetHour, [hour, isLater ? hour - delta : hour + delta, targetHour + 1], 1, 12, (h) => `${h} giờ`),
-      unit: 'giờ',
+      unit: asInput ? 'giờ' : undefined,
       kidExplanationSteps: [
         `Kim dài chỉ số 12, kim ngắn chỉ số ${hour} nên hiện tại là ${hour} giờ.`,
         isLater
@@ -380,7 +391,7 @@ export function genClockQuestion(rng: Rng, options: GeneratorOptions, asInput: b
     options: asInput
       ? undefined
       : buildNumericOptions(rng, hour, [hour === 12 ? 1 : hour + 1, hour === 1 ? 12 : hour - 1, 12], 1, 12, (h) => `${h} giờ`),
-    unit: 'giờ',
+    unit: asInput ? 'giờ' : undefined,
     kidExplanationSteps: [
       `Kim dài (kim phút) chỉ đúng số 12 nên đây là giờ đúng.`,
       `Kim ngắn (kim giờ) chỉ vào số ${hour} nên đồng hồ chỉ ${hour} giờ.`,
@@ -443,6 +454,11 @@ export function generateTopic5Question(
 ): Question {
   const r = rng ?? createRng(options.seed);
   const asInput = forceAnswerType === 'number_input';
+
+  // HK1 strictly uses visual balance scale comparison only (no cm, rulers, clocks, or weekdays)
+  if (options.semester === 'hk1') {
+    return genBalanceScale(r, options);
+  }
 
   if (asInput) {
     const inputBuilders = [

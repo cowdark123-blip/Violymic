@@ -16,18 +16,127 @@ function countPageDigits(n: number): number {
   return 9 + 180 + (n - 99) * 3;
 }
 
+/** Core SGK pattern for level='truong' (next term / missing term / simple growing pattern) */
+function genCorePattern4(
+  rng: Rng,
+  options: GeneratorOptions,
+  forceAnswerType?: ForceAnswerType4,
+): Question {
+  const useInput = shouldUseInput4(rng, forceAnswerType, 0.5);
+
+  if (forceAnswerType === 'number_with_unit') {
+    const start = randInt(rng, 5, 18);
+    const step = pick(rng, [3, 4, 5, 6, 8]);
+    const ans = start + step * 3;
+    const promptText = `Bạn An đọc sách theo quy luật tăng đều mỗi ngày: ngày thứ nhất đọc ${start} trang, ngày thứ hai đọc ${start + step} trang, ngày thứ ba đọc ${start + step * 2} trang. Hỏi ngày thứ tư bạn An đọc bao nhiêu trang sách?`;
+    const steps = [
+      `Mỗi ngày số trang sách tăng thêm: ${start + step} - ${start} = ${step} (trang).`,
+      `Ngày thứ tư bạn An đọc: ${start + step * 2} + ${step} = ${ans} (trang).`,
+    ];
+    return {
+      id: uid('g4_t7_core_u', rng),
+      grade: 4,
+      topic: 7,
+      semester: options.semester,
+      level: options.level,
+      promptText,
+      highlightKeywords: kw4(options, ['quy luật tăng đều', 'ngày thứ tư']),
+      answerType: 'number_with_unit',
+      correctAnswer: String(ans),
+      unit: 'trang',
+      kidExplanationSteps: steps,
+      hintText: 'Tìm xem mỗi ngày tăng thêm bao nhiêu trang rồi cộng tiếp vào ngày thứ ba.',
+    };
+  }
+
+  const mode = pick(rng, ['next_add', 'next_sub', 'missing_mid'] as const);
+  let promptText = '';
+  let ans = 0;
+  let steps: string[] = [];
+  let hint = '';
+
+  if (mode === 'next_add') {
+    const first = randInt(rng, 3, 25);
+    const d = pick(rng, [2, 3, 4, 5, 6, 7, 8, 9]);
+    const terms = [first, first + d, first + 2 * d, first + 3 * d];
+    ans = first + 4 * d;
+    promptText = `Tìm số tiếp theo của dãy số cách đều sau: ${terms.join('; ')}; ...`;
+    steps = [
+      `Quy luật của dãy số: mỗi số đứng sau lớn hơn số đứng trước ${d} đơn vị (${terms[1]} - ${terms[0]} = ${d}).`,
+      `Số tiếp theo là: ${terms[3]} + ${d} = ${ans}.`,
+    ];
+    hint = 'Tìm khoảng cách giữa hai số liên tiếp rồi cộng thêm vào số cuối cùng.';
+  } else if (mode === 'next_sub') {
+    const d = pick(rng, [3, 4, 5, 6, 7, 8]);
+    const ansVal = randInt(rng, 5, 30);
+    const terms = [ansVal + 4 * d, ansVal + 3 * d, ansVal + 2 * d, ansVal + d];
+    ans = ansVal;
+    promptText = `Tìm số tiếp theo của dãy số giảm đều sau: ${terms.join('; ')}; ...`;
+    steps = [
+      `Quy luật của dãy số: mỗi số đứng sau bé hơn số đứng trước ${d} đơn vị (${terms[0]} - ${terms[1]} = ${d}).`,
+      `Số tiếp theo là: ${terms[3]} - ${d} = ${ans}.`,
+    ];
+    hint = 'Tìm xem mỗi bước dãy số giảm đi bao nhiêu đơn vị rồi trừ tiếp.';
+  } else {
+    const first = randInt(rng, 4, 24);
+    const d = pick(rng, [3, 4, 5, 6, 8, 9]);
+    ans = first + 2 * d;
+    const seqStr = `${first}; ${first + d}; ...; ${first + 3 * d}; ${first + 4 * d}`;
+    promptText = `Điền số thích hợp vào chỗ chấm trong dãy số cách đều: ${seqStr}.`;
+    steps = [
+      `Khoảng cách giữa hai số liên tiếp là: ${first + d} - ${first} = ${d}.`,
+      `Số cần điền là: ${first + d} + ${d} = ${ans} (kiểm tra: ${ans} + ${d} = ${first + 3 * d}).`,
+    ];
+    hint = 'Xác định khoảng cách giữa hai số liền kề rồi cộng vào số đứng trước chỗ chấm.';
+  }
+
+  if (useInput) {
+    return {
+      id: uid('g4_t7_core_in', rng),
+      grade: 4,
+      topic: 7,
+      semester: options.semester,
+      level: options.level,
+      promptText,
+      highlightKeywords: kw4(options, ['dãy số', 'quy luật']),
+      answerType: 'number_input',
+      correctAnswer: String(ans),
+      kidExplanationSteps: steps,
+      hintText: hint,
+    };
+  }
+
+  return {
+    id: uid('g4_t7_core_mc', rng),
+    grade: 4,
+    topic: 7,
+    semester: options.semester,
+    level: options.level,
+    promptText,
+    highlightKeywords: kw4(options, ['dãy số']),
+    answerType: 'multiple_choice',
+    correctAnswer: formatViNumber(ans),
+    options: buildNumericOptions4(rng, ans, [ans + 2, Math.max(1, ans - 2), ans + 4], 1, 9_999, formatViNumber),
+    kidExplanationSteps: steps,
+    hintText: hint,
+  };
+}
+
 /** Variant 1: Arithmetic sequence (nth term, term count, exact integer sum) */
 function genArithmeticSequence(
   rng: Rng,
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
+  const isHk1 = options.semester === 'hk1';
   const mode = pick(rng, ['nth', 'count', 'sum'] as const);
   const first = randInt(rng, 2, 15);
   const d = pick(rng, [2, 3, 4, 5]);
   const count =
     mode === 'sum'
-      ? randInt(rng, 8, options.level === 'truong' ? 14 : 25)
+      ? isHk1
+        ? randInt(rng, 5, 9)
+        : randInt(rng, 8, options.level === 'truong' ? 14 : 25)
       : randInt(rng, 10, options.level === 'truong' ? 20 : 40);
   const last = first + (count - 1) * d;
   const seqPreview = `${first}; ${first + d}; ${first + 2 * d}; ...`;
@@ -270,13 +379,14 @@ function genLastDigitProduct(
   options: GeneratorOptions,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
+  const isHk1 = options.semester === 'hk1';
   const mode = pick(rng, ['ends_zero', 'ends_five', 'three_factors'] as const);
   let expr = '';
   let ans = 0;
   let steps: string[] = [];
 
   if (mode === 'ends_zero') {
-    const start = pick(rng, [1, 11, 21]);
+    const start = isHk1 ? 1 : pick(rng, [1, 11, 21]);
     expr = `${start} × ${start + 1} × ${start + 2} × ${start + 3} × ${start + 4}`;
     ans = 0;
     steps = [
@@ -284,7 +394,7 @@ function genLastDigitProduct(
       'Vì số chẵn nhân với số tận cùng là 5 luôn tận cùng bằng 0, nên chữ số tận cùng của tích là 0.',
     ];
   } else if (mode === 'ends_five') {
-    const start = pick(rng, [1, 11, 21]);
+    const start = isHk1 ? 1 : pick(rng, [1, 11, 21]);
     expr = `${start} × ${start + 2} × ${start + 4} × ${start + 6} × ${start + 8}`;
     ans = 5;
     steps = [
@@ -292,9 +402,9 @@ function genLastDigitProduct(
       'Số tận cùng là 5 nhân với mọi số lẻ luôn cho kết quả có chữ số tận cùng là 5.',
     ];
   } else {
-    const a = randInt(rng, 12, 98);
-    const b = randInt(rng, 13, 97);
-    const c = randInt(rng, 14, 96);
+    const a = isHk1 ? randInt(rng, 2, 9) : randInt(rng, 12, 98);
+    const b = isHk1 ? randInt(rng, 2, 9) : randInt(rng, 13, 97);
+    const c = isHk1 ? randInt(rng, 2, 9) : randInt(rng, 14, 96);
     expr = `${a} × ${b} × ${c}`;
     ans = ((a % 10) * (b % 10) * (c % 10)) % 10;
     steps = [
@@ -646,14 +756,24 @@ export function generateTopic7Grade4(
   rng: Rng,
   forceAnswerType?: ForceAnswerType4,
 ): Question {
+  // Core SGK level ('truong'): keep only arithmetic sequence next-term / simple pattern
+  // Gate Violympic enrichment (divisibility, book pages, tree planting, Gauss sum, last digit, chicken-rabbit) to huyen+
+  if (options.level === 'truong') {
+    return genCorePattern4(rng, options, forceAnswerType);
+  }
+
   const canDiv = allowDivisibility(options);
+  const allowLogic = options.level === 'tinh' || options.level === 'quoc_gia';
 
   if (forceAnswerType === 'number_with_unit') {
-    return pick(rng, [
+    const unitBuilders: Array<() => Question> = [
       () => genBookPages(rng, options, 'number_with_unit'),
       () => genTreePlantingTrap4(rng, options, 'number_with_unit'),
-      () => genLogicPuzzle(rng, options, 'number_with_unit'),
-    ])();
+    ];
+    if (allowLogic) {
+      unitBuilders.push(() => genLogicPuzzle(rng, options, 'number_with_unit'));
+    }
+    return pick(rng, unitBuilders)();
   }
 
   const builders: Array<() => Question> = [
@@ -663,7 +783,7 @@ export function generateTopic7Grade4(
     () => genLastDigitProduct(rng, options, forceAnswerType),
   ];
 
-  if (options.level === 'tinh' || options.level === 'quoc_gia') {
+  if (allowLogic) {
     builders.push(() => genLogicPuzzle(rng, options, forceAnswerType));
   }
 

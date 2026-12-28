@@ -61,7 +61,7 @@ export const ProtractorAngleVisual: React.FC<ProtractorAngleVisualProps> = ({
 
   const defaultVisible = Boolean(showProtractorDefault || explainMode || showAnswer);
   const protractorVisible = printMode
-    ? true
+    ? Boolean(showProtractorDefault)
     : localOverride !== null
       ? localOverride
       : defaultVisible;
