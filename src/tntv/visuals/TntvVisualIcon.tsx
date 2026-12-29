@@ -166,7 +166,7 @@ export const TntvVisualIcon: React.FC<TntvVisualIconProps> = ({
 
   const frame = bare
     ? `${BOX[size].split(' ')[0]} ${BOX[size].split(' ')[1]}`
-    : `${BOX[size]} bg-surface border-2 border-line rounded-card shadow-card`;
+    : `${BOX[size]} tntv-icon-badge rounded-card`;
 
   return (
     <span className={`inline-flex flex-col items-center gap-1 ${className}`}>

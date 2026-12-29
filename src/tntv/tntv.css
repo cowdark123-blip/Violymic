@@ -1,0 +1,235 @@
+/* Namespaced UI, motion & mobile-native rules for TNTV Grade 1 (zero impact on Math L1/L4) */
+
+:root {
+  --tntv-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --tntv-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --tntv-hairline: oklch(0.24 0.03 262 / 0.09);
+  --tntv-hairline-strong: oklch(0.24 0.03 262 / 0.15);
+  --tntv-shadow-surface:
+    0 1px 2px oklch(0.24 0.03 262 / 0.06),
+    0 6px 18px oklch(0.24 0.03 262 / 0.045);
+  --tntv-shadow-lift:
+    0 2px 4px oklch(0.24 0.03 262 / 0.07),
+    0 10px 24px oklch(0.24 0.03 262 / 0.08);
+  --tntv-shadow-pill-active:
+    0 1px 2px oklch(0.24 0.03 262 / 0.12),
+    0 3px 8px oklch(0.24 0.03 262 / 0.10);
+  --tntv-shadow-primary:
+    0 1px 2px oklch(0.24 0.03 262 / 0.12),
+    0 4px 12px oklch(0.43 0.115 162 / 0.24);
+}
+
+/* Mobile-native safe-area + 100dvh shell */
+.tntv-page {
+  min-height: calc(100dvh - 64px);
+  padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .tntv-page {
+    padding-bottom: 3rem;
+  }
+}
+
+/* Refined layered surface (replaces heavy double-borders on TV 1) */
+.tntv-surface {
+  background-color: var(--color-surface-elevated);
+  border: 1px solid var(--tntv-hairline);
+  box-shadow: var(--tntv-shadow-surface);
+}
+
+.tntv-icon-badge {
+  background-color: var(--color-surface);
+  border: 1px solid var(--tntv-hairline);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.7),
+    0 1px 3px oklch(0.24 0.03 262 / 0.06);
+}
+
+/* Interactive controls: zero tap flash, zero text select on long-press, instant pointer-down feedback */
+.tntv-card-btn,
+.tntv-opt-btn,
+.tntv-btn-primary,
+.tntv-btn-secondary,
+.tntv-pill-btn {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.tntv-card-btn {
+  background-color: var(--color-surface-elevated);
+  border: 1px solid var(--tntv-hairline);
+  box-shadow: var(--tntv-shadow-surface);
+  transition:
+    transform 130ms var(--tntv-ease-out),
+    box-shadow 160ms var(--tntv-ease-out),
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.tntv-card-btn:active:not(:disabled) {
+  transform: scale(0.985);
+  box-shadow: 0 1px 2px oklch(0.24 0.03 262 / 0.08);
+  transition-duration: 90ms;
+}
+
+.tntv-opt-btn {
+  box-shadow: 0 1px 2px oklch(0.24 0.03 262 / 0.05), 0 3px 10px oklch(0.24 0.03 262 / 0.035);
+  transition:
+    transform 120ms var(--tntv-ease-out),
+    box-shadow 150ms var(--tntv-ease-out),
+    background-color 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease;
+}
+
+.tntv-opt-btn:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+
+.tntv-btn-primary {
+  box-shadow: var(--tntv-shadow-primary);
+  transition:
+    transform 120ms var(--tntv-ease-out),
+    box-shadow 150ms var(--tntv-ease-out),
+    opacity 130ms ease;
+}
+
+.tntv-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: 0 1px 2px oklch(0.24 0.03 262 / 0.14);
+  transition-duration: 90ms;
+}
+
+.tntv-btn-secondary {
+  background-color: var(--color-surface-elevated);
+  border: 1px solid var(--tntv-hairline-strong);
+  box-shadow: 0 1px 2px oklch(0.24 0.03 262 / 0.05);
+  transition:
+    transform 120ms var(--tntv-ease-out),
+    box-shadow 150ms var(--tntv-ease-out),
+    background-color 130ms ease;
+}
+
+.tntv-btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: 90ms;
+}
+
+/* Segmented track switcher (L1 | L4 | TV 1) */
+.tntv-pill-track {
+  background-color: var(--color-surface);
+  border: 1px solid var(--tntv-hairline-strong);
+  box-shadow: inset 0 1px 2px oklch(0.24 0.03 262 / 0.06);
+}
+
+.tntv-pill-btn {
+  transition:
+    transform 110ms var(--tntv-ease-out),
+    background-color 150ms var(--tntv-ease-out),
+    color 140ms ease,
+    box-shadow 150ms var(--tntv-ease-out);
+}
+
+.tntv-pill-btn:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 85ms;
+}
+
+.tntv-pill-btn[aria-pressed='true'] {
+  box-shadow: var(--tntv-shadow-pill-active);
+}
+
+/* Strict hover gating: fine pointer devices only (prevents sticky hover on touch, yields to :active!) */
+@media (hover: hover) and (pointer: fine) {
+  .tntv-card-btn:hover:not(:disabled):not(:active) {
+    transform: translateY(-1px);
+    box-shadow: var(--tntv-shadow-lift);
+    border-color: var(--tntv-hairline-strong);
+  }
+
+  .tntv-opt-btn:hover:not(:disabled):not(:active) {
+    transform: translateY(-1px);
+    box-shadow: var(--tntv-shadow-lift);
+  }
+
+  .tntv-btn-primary:hover:not(:disabled):not(:active) {
+    transform: translateY(-1px);
+    box-shadow:
+      0 2px 4px oklch(0.24 0.03 262 / 0.14),
+      0 8px 18px oklch(0.43 0.115 162 / 0.30);
+  }
+
+  .tntv-btn-secondary:hover:not(:disabled):not(:active) {
+    background-color: var(--color-surface);
+    box-shadow: var(--tntv-shadow-surface);
+  }
+
+  .tntv-pill-btn[aria-pressed='false']:hover:not(:disabled):not(:active) {
+    color: var(--color-ink);
+    background-color: oklch(0.24 0.03 262 / 0.05);
+  }
+}
+
+/* Compact horizontal 1..30 exam strip on mobile only (sm+ uses clean 10-col grid, no horizontal scroll) */
+@media (max-width: 639px) {
+  .tntv-jump-strip {
+    display: flex;
+    gap: 0.375rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+    padding-right: 1.5rem;
+    touch-action: pan-x;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+
+  .tntv-jump-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tntv-jump-strip > button {
+    flex: 0 0 2.75rem;
+    scroll-snap-align: center;
+  }
+}
+
+/* Subtle GPU-only entrance (never scale(0), interruptible, reduced-motion safe) */
+@keyframes tntv-enter-kf {
+  from {
+    opacity: 0;
+    transform: scale(0.985) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tntv-enter {
+  animation: tntv-enter-kf 180ms var(--tntv-ease-out) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @keyframes tntv-enter-kf {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .tntv-card-btn:hover,
+  .tntv-card-btn:active,
+  .tntv-opt-btn:hover,
+  .tntv-opt-btn:active,
+  .tntv-btn-primary:hover,
+  .tntv-btn-primary:active,
+  .tntv-btn-secondary:active,
+  .tntv-pill-btn:active {
+    transform: none !important;
+  }
+}

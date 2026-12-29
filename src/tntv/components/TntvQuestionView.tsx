@@ -49,7 +49,7 @@ interface BodyProps<P> {
 }
 
 const tapBtn =
-  'transition-tactile min-h-[52px] rounded-card border-2 px-3 py-2 font-display text-lg font-bold select-none disabled:cursor-default';
+  'tntv-opt-btn min-h-[52px] rounded-card border px-3.5 py-2.5 font-display text-lg font-bold disabled:cursor-default';
 
 /* ================= MCQ ================= */
 const McqBody: React.FC<BodyProps<TntvMcqPayload>> = ({ payload: p, question, locked, reveal, initial, onChange }) => {
@@ -693,8 +693,8 @@ export const TntvQuestionView: React.FC<TntvQuestionViewProps> = ({
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start gap-3 rounded-card border-2 border-line bg-surface-elevated p-3.5 shadow-card">
+    <div className="tntv-enter flex flex-col gap-4">
+      <div className="tntv-surface flex items-start gap-3 rounded-card p-4">
         <button
           type="button"
           onClick={() => {
@@ -703,7 +703,7 @@ export const TntvQuestionView: React.FC<TntvQuestionViewProps> = ({
           }}
           aria-label="Nghe đọc đề bài"
           title="Nghe đọc đề bài"
-          className="transition-tactile flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-sky-strong bg-sky text-on-accent shadow-btn active:translate-y-0.5"
+          className="tntv-btn-primary flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sky text-on-accent"
         >
           <Volume2 className="h-6 w-6" aria-hidden="true" />
         </button>
@@ -714,20 +714,20 @@ export const TntvQuestionView: React.FC<TntvQuestionViewProps> = ({
 
       {body}
 
-      {nudge && (
-        <p role="alert" className="rounded-card border-2 border-honey bg-honey-soft px-4 py-2.5 text-center text-sm font-bold text-honey-strong">
-          {NUDGE}
-        </p>
-      )}
-
       {!hideSubmit && !locked && (
         <button
           type="button"
           onClick={handleSubmit}
-          className="transition-tactile min-h-[56px] rounded-card border-2 border-mint-strong bg-mint px-6 py-3 font-display text-lg font-bold text-on-accent shadow-btn active:translate-y-0.5"
+          className="tntv-btn-primary min-h-[56px] rounded-card bg-mint px-6 py-3 font-display text-lg font-bold text-on-accent"
         >
           {submitLabel}
         </button>
+      )}
+
+      {nudge && (
+        <p role="alert" className="tntv-enter rounded-card border border-honey bg-honey-soft px-4 py-2.5 text-center text-sm font-bold text-honey-strong">
+          {NUDGE}
+        </p>
       )}
     </div>
   );

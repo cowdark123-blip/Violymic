@@ -2,6 +2,7 @@ import React from 'react';
 import { TRACK_LABELS, type AppSubject, type AppTrack } from '../../contracts';
 import { playClick } from '../../utils/sound';
 import type { Grade } from '../../types';
+import '../tntv.css';
 
 const ORDER: AppTrack[] = ['math_1', 'math_4', 'tntv_1'];
 
@@ -26,7 +27,7 @@ export const TrackSwitcher: React.FC<{
   <div
     role="group"
     aria-label="Chuyển môn học: Toán lớp 1, Toán lớp 4, Tiếng Việt lớp 1"
-    className={`inline-flex shrink-0 items-center rounded-pill border-2 border-line-strong bg-surface p-0.5 ${className}`}
+    className={`tntv-pill-track inline-flex shrink-0 items-center gap-0.5 rounded-pill p-0.5 ${className}`}
   >
     {ORDER.map((t) => {
       const on = active === t;
@@ -41,9 +42,9 @@ export const TrackSwitcher: React.FC<{
             playClick();
             onChange(t);
           }}
-          className={`rounded-pill font-display font-bold whitespace-nowrap transition-colors ${
-            size === 'sm' ? 'min-h-[32px] px-2.5 py-0.5 text-xs' : 'min-h-[42px] px-3.5 py-1.5 text-sm'
-          } ${on ? `${ACTIVE[t]} shadow-card` : 'text-ink-muted hover:text-ink'}`}
+          className={`tntv-pill-btn rounded-pill font-display font-bold whitespace-nowrap ${
+            size === 'sm' ? 'min-h-[32px] px-2.5 py-0.5 text-xs' : 'min-h-[44px] px-3.5 py-1.5 text-sm'
+          } ${on ? ACTIVE[t] : 'text-ink-muted'}`}
         >
           {TRACK_LABELS[t].short}
         </button>

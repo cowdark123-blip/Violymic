@@ -20,6 +20,7 @@ import { stopSpeech } from '../../utils/tts';
 import { TntvQuestionView } from '../components/TntvQuestionView';
 import { TrackSwitcher } from '../components/TrackSwitcher';
 import { TntvVisualIcon } from '../visuals/TntvVisualIcon';
+import '../tntv.css';
 import {
   checkTntvAnswer,
   generateTntvPracticeSet,
@@ -69,12 +70,13 @@ const CATEGORY_ICON: Record<TntvCategory, string> = {
   duoi_hinh_bat_chu: 'hoa_si',
 };
 
-const PAGE = 'mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pb-28 pt-5 md:pb-12';
-const CARD = 'rounded-card border-2 border-line bg-surface-elevated p-4 shadow-card';
+const PAGE = 'tntv-page mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 pt-5';
+const CARD = 'tntv-surface rounded-card p-4';
+const CARD_BTN = 'tntv-card-btn rounded-card p-4';
 const BTN_PRIMARY =
-  'transition-tactile inline-flex min-h-[52px] items-center justify-center gap-2 rounded-card border-2 border-mint-strong bg-mint px-5 py-2.5 font-display text-base font-bold text-on-accent shadow-btn active:translate-y-0.5';
+  'tntv-btn-primary inline-flex min-h-[52px] items-center justify-center gap-2 rounded-card bg-mint px-5 py-2.5 font-display text-base font-bold text-on-accent';
 const BTN_SECONDARY =
-  'transition-tactile inline-flex min-h-[48px] items-center justify-center gap-2 rounded-card border-2 border-line-strong bg-surface-elevated px-4 py-2 font-display text-sm font-bold text-ink hover:bg-surface';
+  'tntv-btn-secondary inline-flex min-h-[48px] items-center justify-center gap-2 rounded-card px-4 py-2 font-display text-sm font-bold text-ink';
 
 function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -224,7 +226,7 @@ const HomeScreen: React.FC<{
 
   return (
     <div className={PAGE}>
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-card border-2 border-line bg-surface-elevated px-4 py-3 shadow-card">
+      <section className="tntv-surface flex flex-wrap items-center justify-between gap-3 rounded-card px-4 py-3 sm:hidden">
         <div className="min-w-0">
           <p className="font-display text-sm font-bold text-ink">Chương trình đang luyện</p>
           <p className="text-xs text-ink-muted">Trạng Nguyên Tiếng Việt lớp 1 · Vòng 8</p>
@@ -232,29 +234,29 @@ const HomeScreen: React.FC<{
         <TrackSwitcher active="tntv_1" onChange={onChangeTrack} />
       </section>
 
-      <section className="rounded-card border-2 border-peach-strong bg-peach-soft p-5 shadow-card">
-        <h1 className="font-display text-2xl font-extrabold text-ink">Trạng Nguyên Tiếng Việt 1</h1>
-        <p className="mt-1 text-sm text-ink-muted">
+      <section className="tntv-surface rounded-card border-peach/30 bg-peach-soft/85 p-5">
+        <h1 className="font-display text-2xl font-extrabold text-ink sm:text-3xl">Trạng Nguyên Tiếng Việt 1</h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-ink-muted sm:text-base">
           Luyện âm vần, chính tả, ghép chữ, nối cặp, xếp câu, ô chữ và đuổi hình bắt chữ — chạm là làm được!
         </p>
       </section>
 
       <section aria-label="Chọn chế độ luyện" className="grid gap-3">
-        <button type="button" onClick={() => { playClick(); onStartExam(); }} className={`${CARD} flex items-center gap-4 text-left hover:bg-surface`}>
+        <button type="button" onClick={() => { playClick(); onStartExam(); }} className={`${CARD_BTN} flex items-center gap-4 text-left`}>
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-card bg-honey-soft text-honey-strong"><Trophy className="h-7 w-7" aria-hidden="true" /></span>
           <span className="min-w-0">
             <span className="block font-display text-lg font-bold text-ink">Đề bám sát Vòng 8</span>
             <span className="block text-sm text-ink-muted">30 câu · 300 điểm · tính giờ như thi thật</span>
           </span>
         </button>
-        <button type="button" onClick={() => { playClick(); onStartPractice('all'); }} className={`${CARD} flex items-center gap-4 text-left hover:bg-surface`}>
+        <button type="button" onClick={() => { playClick(); onStartPractice('all'); }} className={`${CARD_BTN} flex items-center gap-4 text-left`}>
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-card bg-mint-soft text-mint-strong"><Sparkles className="h-7 w-7" aria-hidden="true" /></span>
           <span className="min-w-0">
             <span className="block font-display text-lg font-bold text-ink">Luyện tổng hợp</span>
             <span className="block text-sm text-ink-muted">10 câu trộn đủ các dạng, có giải thích ngay</span>
           </span>
         </button>
-        <button type="button" onClick={() => { playClick(); onNavigatePractice(); }} className={`${CARD} flex items-center gap-4 text-left hover:bg-surface`}>
+        <button type="button" onClick={() => { playClick(); onNavigatePractice(); }} className={`${CARD_BTN} flex items-center gap-4 text-left`}>
           <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-card bg-sky-soft text-sky-strong"><Layers className="h-7 w-7" aria-hidden="true" /></span>
           <span className="min-w-0">
             <span className="block font-display text-lg font-bold text-ink">10 nhóm dạng bài</span>
@@ -331,11 +333,21 @@ const ExamScreen: React.FC<{
   const [remaining, setRemaining] = useState(0);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [result, setResult] = useState<{ exam: TntvExamResult; correctIdx: boolean[] } | null>(null);
+  const jumpStripRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     onActive(phase === 'running');
     return () => onActive(false);
   }, [phase, onActive]);
+
+  // Keep active question pill centered on mobile horizontal strip when advancing to Q10–Q30
+  useEffect(() => {
+    if (phase !== 'running') return;
+    const activeBtn = jumpStripRef.current?.querySelector<HTMLButtonElement>('[aria-current="step"]');
+    if (!activeBtn || typeof activeBtn.scrollIntoView !== 'function') return;
+    const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    activeBtn.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+  }, [idx, phase]);
 
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -526,15 +538,15 @@ const ExamScreen: React.FC<{
   const low = remaining <= 60;
   return (
     <div className={PAGE}>
-      <div className="sticky top-[56px] z-20 flex items-center justify-between gap-2 rounded-card border-2 border-line bg-paper/95 px-3 py-2 shadow-card backdrop-blur-sm">
+      <div className="sticky top-[56px] z-20 flex items-center justify-between gap-2 rounded-card tntv-surface bg-paper/95 px-3.5 py-2 backdrop-blur-sm">
         <span className={`inline-flex items-center gap-1.5 font-num text-lg font-extrabold ${low ? 'text-danger-strong' : 'text-ink'}`} role="timer" aria-label={`Còn ${formatClock(remaining)}`}>
           <Clock className="h-5 w-5" aria-hidden="true" /> {formatClock(remaining)}
         </span>
-        <span className="text-sm font-bold text-ink-muted">Đã làm {answeredCount}/{questions.length}</span>
-        <button type="button" onClick={() => { playClick(); setConfirmSubmit(true); }} className="min-h-[44px] rounded-pill border-2 border-honey-strong bg-honey px-4 font-display text-sm font-bold text-ink">Nộp bài</button>
+        <span className="font-num text-sm font-bold text-ink-muted">Đã làm {answeredCount}/{questions.length}</span>
+        <button type="button" onClick={() => { playClick(); setConfirmSubmit(true); }} className="tntv-btn-primary min-h-[44px] rounded-pill bg-honey px-4 font-display text-sm font-bold text-ink">Nộp bài</button>
       </div>
 
-      <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10" aria-label="Danh sách câu hỏi">
+      <div ref={jumpStripRef} className="tntv-jump-strip sm:grid sm:grid-cols-10 sm:gap-1.5 sm:overflow-visible" aria-label="Danh sách câu hỏi">
         {questions.map((_, i) => (
           <button
             key={i}
@@ -542,8 +554,8 @@ const ExamScreen: React.FC<{
             onClick={() => { playClick(); stopSpeech(); setIdx(i); }}
             aria-label={`Câu ${i + 1}${answers[i] ? ' đã làm' : ''}`}
             aria-current={i === idx ? 'step' : undefined}
-            className={`min-h-[44px] rounded-lg border-2 font-num text-sm font-bold ${
-              i === idx ? 'border-sky-strong bg-sky text-on-accent' : answers[i] ? 'border-mint-strong bg-mint-soft text-mint-strong' : 'border-line-strong bg-surface text-ink-muted'
+            className={`tntv-opt-btn min-h-[44px] rounded-lg border font-num text-sm font-bold ${
+              i === idx ? 'border-sky-strong bg-sky text-on-accent' : answers[i] ? 'border-mint bg-mint-soft text-mint-strong' : 'border-line bg-surface-elevated text-ink-muted'
             }`}
           >
             {i + 1}
@@ -665,7 +677,7 @@ const PracticeScreen: React.FC<{
           {options.map((o) => {
             const stat = o.id === 'all' ? null : state.statsByCategory[o.id as TntvCategory];
             return (
-              <button key={o.id} type="button" onClick={() => { playClick(); begin(o.id); }} className={`${CARD} flex items-center gap-3 text-left hover:bg-surface`}>
+              <button key={o.id} type="button" onClick={() => { playClick(); begin(o.id); }} className={`${CARD_BTN} flex items-center gap-3 text-left`}>
                 <TntvVisualIcon iconKey={o.icon} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block font-display text-base font-bold text-ink">{o.title}</span>
