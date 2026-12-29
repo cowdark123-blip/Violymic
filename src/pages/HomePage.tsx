@@ -20,12 +20,15 @@ import type { GameType, Grade, GradeState, Level, Semester } from '../types';
 import { MASCOTS } from '../utils/gamification';
 import { playClick } from '../utils/sound';
 import { formatElapsedTime, formatVietnameseDate } from './extraPrefs';
+import { TrackSwitcher } from '../tntv/components/TrackSwitcher';
+import type { AppTrack } from '../contracts';
 
 export interface HomePageProps {
   gradeState: GradeState;
   activeGrade: Grade;
   dueMistakesCount: number;
   onChangeGrade: (grade: Grade) => void;
+  onChangeTrack?: (track: AppTrack) => void;
   onChangeSemester: (semester: Semester) => void;
   onChangeLevel: (level: Level) => void;
   onStartMockExam: () => void;
@@ -113,6 +116,7 @@ export function HomePage({
   activeGrade,
   dueMistakesCount,
   onChangeGrade,
+  onChangeTrack,
   onChangeSemester,
   onChangeLevel,
   onStartMockExam,
@@ -161,6 +165,12 @@ export function HomePage({
           </p>
           <p className="text-xs text-ink-muted">{GRADE_LABELS[activeGrade].tagline}</p>
         </div>
+        {onChangeTrack ? (
+          <TrackSwitcher
+            active={activeGrade === 4 ? 'math_4' : 'math_1'}
+            onChange={onChangeTrack}
+          />
+        ) : (
         <div
           role="group"
           aria-label="Chuyển đổi Lớp 1 và Lớp 4"
@@ -191,6 +201,7 @@ export function HomePage({
             );
           })}
         </div>
+        )}
       </section>
 
       {/* Hero Greeting + Mascot + Daily Mission Strip */}

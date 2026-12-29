@@ -436,7 +436,19 @@ export interface QuestionCardProps {
   onSpeakPrompt?: (text: string) => void;
 }
 
+/** Top-level learning track: Toán lớp 1, Toán lớp 4, Trạng Nguyên Tiếng Việt lớp 1 */
+export type AppTrack = 'math_1' | 'math_4' | 'tntv_1';
+export type AppSubject = 'math' | 'tntv1';
+
+export const TRACK_LABELS: Record<AppTrack, { short: string; name: string }> = {
+  math_1: { short: 'L1', name: 'Toán Lớp 1' },
+  math_4: { short: 'L4', name: 'Toán Lớp 4' },
+  tntv_1: { short: 'TV 1', name: 'Tiếng Việt Lớp 1' },
+};
+
 export interface HeaderProps {
+  activeSubject?: AppSubject;
+  onChangeTrack?: (track: AppTrack) => void;
   gradeState: GradeState;
   activeGrade: Grade;
   activeTab: NavTab;

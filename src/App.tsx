@@ -4,9 +4,13 @@ import {
   GRADE_LABELS,
   LEVEL_LABELS,
   SEMESTER_LABELS,
+  TRACK_LABELS,
+  type AppSubject,
+  type AppTrack,
   type GameRoundOutcome,
   type WorksheetConfig,
 } from './contracts';
+import { TntvShell } from './tntv/pages/TntvShell';
 import { BottomNav } from './components/BottomNav';
 import { Header } from './components/Header';
 import { Mascot } from './components/Mascot';
@@ -106,13 +110,26 @@ type StandaloneGameSession =
       reward: { coins: number; stars: number } | null;
     };
 
+const ACTIVE_SUBJECT_STORAGE_KEY = 'tntv1_active_subject_v1';
+
+function loadInitialSubject(): AppSubject {
+  if (typeof window === 'undefined') return 'math';
+  try {
+    return window.localStorage.getItem(ACTIVE_SUBJECT_STORAGE_KEY) === 'tntv1' ? 'tntv1' : 'math';
+  } catch {
+    return 'math';
+  }
+}
+
 export function App() {
   const [appState, setAppState] = useState<AppState>(() => loadAppState());
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [standaloneGame, setStandaloneGame] = useState<StandaloneGameSession | null>(null);
   const [examInProgress, setExamInProgress] = useState(false);
   const [practiceInProgress, setPracticeInProgress] = useState(false);
-  const [pendingGradeSwitch, setPendingGradeSwitch] = useState<Grade | null>(null);
+  const [pendingGradeSwitch, setPendingGradeSwitch] = useState<AppTrack | null>(null);
+  const [activeSubject, setActiveSubject] = useState<AppSubject>(() => loadInitialSubject());
+  const [tntvInProgress, setTntvInProgress] = useState(false);
   const [targetedRequest, setTargetedRequest] = useState<TargetedPracticeRequest | null>(
     null,
   );
@@ -129,11 +146,19 @@ export function App() {
     document.documentElement.dataset.reducedMotion = String(
       gradeState.settings.reducedMotionOverride,
     );
-    document.title = `Chinh Phục ${GRADE_LABELS[activeGrade].appTitle}`;
+    document.title =
+      activeSubject === 'tntv1'
+        ? 'Trạng Nguyên Tiếng Việt Lớp 1'
+        : `Chinh Phục ${GRADE_LABELS[activeGrade].appTitle}`;
     setSoundEnabled(gradeState.settings.soundEnabled);
     setTtsEnabled(gradeState.settings.ttsEnabled);
     saveAppState(appState);
-  }, [appState, activeGrade, gradeState]);
+    try {
+      window.localStorage.setItem(ACTIVE_SUBJECT_STORAGE_KEY, activeSubject);
+    } catch {
+      // ignore storage quota/privacy errors
+    }
+  }, [appState, activeGrade, gradeState, activeSubject]);
 
   const dueMistakesCount = useMemo(
     () => getDueMistakes(gradeState.mistakes).length,
@@ -141,34 +166,52 @@ export function App() {
   );
 
   const inActiveSession = Boolean(
-    (standaloneGame && !standaloneGame.outcome) || examInProgress || practiceInProgress,
+    (standaloneGame && !standaloneGame.outcome) ||
+      examInProgress ||
+      practiceInProgress ||
+      (activeSubject === 'tntv1' && tntvInProgress),
   );
 
-  const applyGradeSwitch = useCallback((targetGrade: Grade) => {
+  const applyGradeSwitch = useCallback((target: AppTrack) => {
     stopSpeech();
     setStandaloneGame(null);
     setExamInProgress(false);
     setPracticeInProgress(false);
+    setTntvInProgress(false);
     setPendingGradeSwitch(null);
-    setAppState((prev) => ({
-      ...prev,
-      activeGrade: targetGrade,
-      updatedAt: Date.now(),
-    }));
+    setActiveTab('home');
+    if (target === 'tntv_1') {
+      setActiveSubject('tntv1');
+    } else {
+      const targetGrade: Grade = target === 'math_4' ? 4 : 1;
+      setActiveSubject('math');
+      setAppState((prev) =>
+        prev.activeGrade === targetGrade
+          ? prev
+          : { ...prev, activeGrade: targetGrade, updatedAt: Date.now() },
+      );
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, []);
 
-  const handleRequestGradeChange = useCallback(
-    (targetGrade: Grade) => {
-      if (targetGrade === activeGrade) return;
+  const handleRequestTrack = useCallback(
+    (target: AppTrack) => {
+      const current: AppTrack =
+        activeSubject === 'tntv1' ? 'tntv_1' : activeGrade === 4 ? 'math_4' : 'math_1';
+      if (target === current) return;
       if (inActiveSession) {
         // Constraint #6: Protect in-progress Mock Exam / mini-game / practice session
-        setPendingGradeSwitch(targetGrade);
+        setPendingGradeSwitch(target);
         return;
       }
-      applyGradeSwitch(targetGrade);
+      applyGradeSwitch(target);
     },
-    [activeGrade, inActiveSession, applyGradeSwitch],
+    [activeGrade, activeSubject, inActiveSession, applyGradeSwitch],
+  );
+
+  const handleRequestGradeChange = useCallback(
+    (targetGrade: Grade) => handleRequestTrack(targetGrade === 4 ? 'math_4' : 'math_1'),
+    [handleRequestTrack],
   );
 
   const handleNavigate = useCallback((tab: NavTab) => {
@@ -553,6 +596,8 @@ export function App() {
           activeGrade={activeGrade}
           activeTab={activeTab}
           inActiveSession={inActiveSession}
+          activeSubject={activeSubject}
+          onChangeTrack={handleRequestTrack}
           onChangeGrade={handleRequestGradeChange}
           onNavigate={handleNavigate}
           onToggleSound={handleToggleSound}
@@ -586,7 +631,7 @@ export function App() {
                 <p className="mt-1.5 text-sm leading-relaxed text-ink-muted">
                   Chuyển sang{' '}
                   <strong className="text-ink">
-                    {GRADE_LABELS[pendingGradeSwitch].name}
+                    {TRACK_LABELS[pendingGradeSwitch].name}
                   </strong>{' '}
                   ngay lúc này sẽ thoát khỏi bài đang làm dở. Bạn có muốn chuyển không?
                 </p>
@@ -612,7 +657,7 @@ export function App() {
                 }}
                 className="min-h-[48px] rounded-card border-2 border-peach-strong bg-peach px-5 py-2 font-display text-sm font-bold text-on-accent shadow-btn"
               >
-                Chuyển sang {GRADE_LABELS[pendingGradeSwitch].name}
+                Chuyển sang {TRACK_LABELS[pendingGradeSwitch].name}
               </button>
             </div>
           </div>
@@ -788,12 +833,25 @@ export function App() {
               />
             )}
           </div>
+        ) : activeSubject === 'tntv1' &&
+          (activeTab === 'home' ||
+            activeTab === 'exam' ||
+            activeTab === 'practice' ||
+            activeTab === 'mistakes') ? (
+          <TntvShell
+            tab={activeTab}
+            ttsEnabled={gradeState.settings.ttsEnabled}
+            onNavigate={handleNavigate}
+            onChangeTrack={handleRequestTrack}
+            onSessionActiveChange={setTntvInProgress}
+          />
         ) : activeTab === 'home' ? (
           <HomePage
             gradeState={gradeState}
             activeGrade={activeGrade}
             dueMistakesCount={dueMistakesCount}
             onChangeGrade={handleRequestGradeChange}
+            onChangeTrack={handleRequestTrack}
             onChangeSemester={handleChangeSemester}
             onChangeLevel={handleChangeLevel}
             onStartMockExam={() => handleNavigate('exam')}

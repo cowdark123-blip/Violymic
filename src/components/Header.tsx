@@ -14,6 +14,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { GRADE_LABELS, type HeaderProps } from '../contracts';
+import { TrackSwitcher, currentTrack } from '../tntv/components/TrackSwitcher';
 import type { Grade, NavTab } from '../types';
 import { playClick } from '../utils/sound';
 import { getDueMistakes } from '../utils/spacedRepetition';
@@ -33,6 +34,8 @@ const DESKTOP_NAV_ITEMS: DesktopNavItem[] = [
 ];
 
 export const Header: React.FC<HeaderProps> = ({
+  activeSubject = 'math',
+  onChangeTrack,
   gradeState,
   activeGrade,
   activeTab,
@@ -68,19 +71,29 @@ export const Header: React.FC<HeaderProps> = ({
           >
             <span
               className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-card border-2 text-on-accent shadow-card ${
-                activeGrade === 4
-                  ? 'border-sky-strong bg-sky'
-                  : 'border-mint-strong bg-mint'
+                activeSubject === 'tntv1'
+                  ? 'border-peach-strong bg-peach'
+                  : activeGrade === 4
+                    ? 'border-sky-strong bg-sky'
+                    : 'border-mint-strong bg-mint'
               }`}
             >
               <GraduationCap className="h-5 w-5" aria-hidden="true" />
             </span>
             <span className="truncate font-display text-sm sm:text-base xl:text-lg font-bold text-ink">
-              {GRADE_LABELS[activeGrade].appTitle}
+              {activeSubject === 'tntv1' ? 'Trạng Nguyên Tiếng Việt 1' : GRADE_LABELS[activeGrade].appTitle}
             </span>
           </button>
 
           {/* Compact L1 | L4 pill on sm+ (Home page hosts full switcher for 390px mobile) */}
+          {onChangeTrack ? (
+            <TrackSwitcher
+              size="sm"
+              className="hidden sm:inline-flex"
+              active={currentTrack(activeSubject, activeGrade)}
+              onChange={onChangeTrack}
+            />
+          ) : (
           <div
             role="group"
             aria-label="Chuyển khối lớp"
@@ -108,6 +121,7 @@ export const Header: React.FC<HeaderProps> = ({
               );
             })}
           </div>
+          )}
         </div>
 
         {/* Desktop navigation tabs */}
